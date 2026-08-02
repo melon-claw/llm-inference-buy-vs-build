@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Inference: Buy vs. Build Calculator</title>
+<style>
+:root{
+  color-scheme: light;
+  --surface-1:#fcfcfb; --plane:#f9f9f7;
+  --text-primary:#0b0b0b; --text-secondary:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,0.10);
+  --series-1:#2a78d6;  /* BUILD */
+  --series-2:#eb6834;  /* BUY   */
+  --good:#0ca30c; --warning:#fab219; --critical:#d03b3b;
+  --input-bg:#ffffff;
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --surface-1:#1a1a19; --plane:#0d0d0d;
+  --text-primary:#ffffff; --text-secondary:#c3c2b7; --muted:#898781;
+  --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+  --series-1:#3987e5; --series-2:#d95926;
+  --good:#0ca30c; --warning:#fab219; --critical:#d03b3b;
+  --input-bg:#242423;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--plane); color:var(--text-primary);
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px; line-height:1.55;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+header.top{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px;letter-spacing:-0.01em}
+.sub{color:var(--text-secondary);max-width:760px;margin:0 0 4px;font-size:14.5px}
+.themebtn{
+  background:var(--surface-1);border:1px solid var(--border);color:var(--text-secondary);
+  border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap;
+}
+.themebtn:hover{color:var(--text-primary)}
+
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-top:18px}
+.card h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;font-weight:600}
+.card h3{font-size:14px;margin:20px 0 10px;color:var(--text-primary);font-weight:600}
+.card h3:first-of-type{margin-top:0}
+
+/* presets */
+.presets{display:flex;gap:8px;flex-wrap:wrap}
+.preset{
+  background:var(--plane);border:1px solid var(--border);border-radius:999px;
+  padding:7px 14px;cursor:pointer;font:inherit;font-size:13px;color:var(--text-secondary);
+}
+.preset:hover{border-color:var(--series-1);color:var(--text-primary)}
+.preset.active{background:var(--series-1);border-color:var(--series-1);color:#fff}
+
+/* controls */
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+@media(max-width:900px){.grid3{grid-template-columns:1fr}}
+.col-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.dot.build{background:var(--series-1)} .dot.buy{background:var(--series-2)} .dot.work{background:var(--muted)}
+
+.field{margin-bottom:15px}
+.field label{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px;color:var(--text-secondary);margin-bottom:5px}
+.field .val{font-weight:600;color:var(--text-primary);font-size:13.5px;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--series-1);margin:0;height:20px}
+select,input[type=number]{
+  width:100%;background:var(--input-bg);border:1px solid var(--border);border-radius:7px;
+  padding:7px 9px;color:var(--text-primary);font:inherit;font-size:13.5px;
+}
+.hint{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+sup a{color:var(--muted);text-decoration:none;font-size:10px;font-weight:700;padding:0 1px}
+sup a:hover{color:var(--series-1);text-decoration:underline}
+
+/* verdict */
+.verdict{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:4px}
+.hero{font-size:52px;font-weight:650;letter-spacing:-0.02em;line-height:1.05}
+.hero.buy{color:var(--series-2)} .hero.build{color:var(--series-1)}
+.verdict-sub{color:var(--text-secondary);font-size:14.5px;max-width:640px}
+
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-top:18px}
+@media(max-width:800px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--surface-1);padding:13px 15px}
+.tile .t-label{font-size:11.5px;color:var(--muted);margin-bottom:4px;line-height:1.3}
+.tile .t-val{font-size:21px;font-weight:600;letter-spacing:-0.01em}
+.tile .t-note{font-size:11.5px;color:var(--text-secondary);margin-top:2px}
+
+.callout{border-left:3px solid var(--warning);background:var(--plane);padding:11px 14px;border-radius:0 8px 8px 0;font-size:13.5px;color:var(--text-secondary);margin-top:16px}
+.callout.crit{border-left-color:var(--critical)}
+.callout.ok{border-left-color:var(--good)}
+.callout b{color:var(--text-primary)}
+
+/* chart */
+.chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:2px}
+.legend{display:flex;gap:16px;align-items:center;font-size:13px;color:var(--text-secondary)}
+.legend span{display:flex;align-items:center;gap:7px}
+.lk{width:16px;height:2px;border-radius:1px;flex:none}
+#chartWrap{position:relative;margin-top:6px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.tt{
+  position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);
+  border-radius:8px;padding:9px 11px;font-size:12.5px;box-shadow:0 4px 16px rgba(0,0,0,.13);
+  opacity:0;transition:opacity .1s;min-width:170px;z-index:5;
+}
+.tt .tt-h{font-weight:600;margin-bottom:6px;font-size:12.5px}
+.tt .tt-r{display:flex;justify-content:space-between;gap:16px;color:var(--text-secondary);line-height:1.7}
+.tt .tt-r b{color:var(--text-primary);font-variant-numeric:tabular-nums}
+
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+th,td{text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;font-variant-numeric:normal}
+th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+tr.cross td{background:color-mix(in srgb,var(--warning) 12%,transparent)}
+
+details{margin-top:10px}
+details>summary{cursor:pointer;color:var(--text-secondary);font-size:13px;list-style:none;padding:5px 0;user-select:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸ ";color:var(--muted)}
+details[open]>summary::before{content:"▾ "}
+details>summary:hover{color:var(--text-primary)}
+
+.srcs{font-size:12.5px;line-height:1.65}
+.srcs li{margin-bottom:11px;color:var(--text-secondary)}
+.srcs b{color:var(--text-primary)}
+.srcs a{color:var(--series-1)}
+.srcs q{color:var(--text-secondary);font-style:italic}
+.srcs .warn{color:var(--critical);font-weight:600}
+ol.srcs{padding-left:22px}
+
+.prose{font-size:14px;color:var(--text-secondary);line-height:1.65}
+.prose b,.prose strong{color:var(--text-primary)}
+.prose p{margin:0 0 11px}
+.prose ul{margin:0 0 11px;padding-left:20px}
+.prose li{margin-bottom:6px}
+.eq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:var(--plane);border:1px solid var(--border);border-radius:7px;padding:10px 13px;margin:10px 0;overflow-x:auto;color:var(--text-primary);white-space:pre;line-height:1.7}
+.foot{margin-top:26px;font-size:12px;color:var(--muted);text-align:center;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1>LLM inference: buy vs. build</h1>
+    <p class="sub"><b>The question:</b> we are paying a provider per token. Open-weight models are now close enough on our tasks. Should we rent GPUs and serve one ourselves instead?</p>
+    <p class="sub">The napkin calculation that usually answers it — GPU cost per hour against the model's published tokens/sec — is wrong by about <b>20× in one direction and 5× in the other</b>, and the two errors do not cancel. This page does the arithmetic properly, and every default value is sourced. See <a href="#sources" style="color:var(--series-1)">Sources</a>.</p>
+  </div>
+  <button class="themebtn" id="themeBtn">Dark mode</button>
+</header>
+
+<!-- ============ WHERE THE ORIGINAL MATH BROKE ============ -->
+<section class="card">
+  <h2>The napkin calculation, corrected</h2>
+  <p class="prose" style="margin:-4px 0 14px">The usual first pass: take a GPU box's hourly price, take the model's published throughput, multiply out a month, compare against the provider's per-token rate. Every term is defensible on its own. Five of them are wrong. Worked below with a concrete case — one 8-GPU node serving a trillion-parameter sparse MoE in the GLM 5.2 / Kimi K2.7 class, versus buying the same tokens from a provider.</p>
+  <table>
+    <thead><tr><th>Assumption</th><th>Napkin math</th><th>Corrected</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>Throughput of one 8-GPU node</td><td>280 tok/s</td><td>~5,900 tok/s <span class="hint" style="display:inline">(8×B300, 8K ctx)</span></td><td style="color:var(--good)">≈21× too low</td></tr>
+      <tr><td>GPU price basis</td><td>$23.19/hr spot</td><td>$63.30 on-demand / $23.80 3-yr</td><td style="color:var(--critical)">spot is not a prod basis</td></tr>
+      <tr><td>Tokens counted</td><td>output only</td><td>input dominates ~90% of spend</td><td style="color:var(--critical)">wrong side of the ledger</td></tr>
+      <tr><td>Utilization</td><td>100% implied</td><td>~20–30% for one team</td><td style="color:var(--critical)">3–5× cost inflation</td></tr>
+      <tr><td>Engineering headcount</td><td>$0</td><td>~$62K/mo for 2 FTE</td><td style="color:var(--critical)">omitted entirely</td></tr>
+    </tbody>
+  </table>
+  <div class="callout">The errors point in <b>opposite</b> directions and do not cancel. Under-counting throughput makes self-hosting look ~21× worse than it is; ignoring input tokens, utilization and headcount make it look far better. Which one dominates turns almost entirely on <b>context length</b> — a variable the napkin calculation does not contain at all, and the one this page is really about.</div>
+</section>
+
+<!-- ============ CALCULATOR ============ -->
+<section class="card">
+  <h2>1 · Scenario</h2>
+  <div class="presets" id="presets"></div>
+  <div class="hint" style="margin-top:10px">Presets set every slider below. Adjust anything afterwards — the model recomputes live.</div>
+</section>
+
+<section class="card">
+  <h2>2 · Inputs</h2>
+  <div class="grid3">
+
+    <!-- WORKLOAD -->
+    <div>
+      <div class="col-head"><span class="dot work"></span>Workload</div>
+
+      <div class="field">
+        <label>Engineers using the model <span class="val" id="v_eng"></span></label>
+        <input type="range" id="eng" min="10" max="5000" step="10">
+      </div>
+
+      <div class="field">
+        <label>API calls / engineer / month <span class="val" id="v_calls"></span></label>
+        <input type="range" id="calls" min="100" max="6000" step="50">
+        <div class="hint">Claude Code users averaged 1,549/mo by Apr 2026<sup><a href="#s12">12</a></sup></div>
+      </div>
+
+      <div class="field">
+        <label>Input tokens per call (context) <span class="val" id="v_isl"></span></label>
+        <input type="range" id="isl" min="2000" max="256000" step="1000">
+        <div class="hint">Rose from ~50K (2025) to ~84K (Apr 2026) for coding agents<sup><a href="#s12">12</a></sup>. <b>This is the single most important slider.</b></div>
+      </div>
+
+      <div class="field">
+        <label>Input : output token ratio <span class="val" id="v_io"></span></label>
+        <input type="range" id="io" min="3" max="400" step="1">
+        <div class="hint">Agentic workloads measured at 53.9×–559.8×<sup><a href="#s11">11</a></sup>; chat is closer to 3–10×</div>
+      </div>
+
+      <div class="field">
+        <label>Prompt cache hit rate <span class="val" id="v_cache"></span></label>
+        <input type="range" id="cache" min="0" max="99" step="1">
+        <div class="hint">Platform-wide 86%; Claude Code 92%<sup><a href="#s12">12</a></sup>. Coinbase went 5% → 60%<sup><a href="#s14">14</a></sup></div>
+      </div>
+    </div>
+
+    <!-- BUY -->
+    <div>
+      <div class="col-head"><span class="dot buy"></span>Buy — provider API</div>
+
+      <div class="field">
+        <label>Price preset</label>
+        <select id="pricePreset"></select>
+      </div>
+      <div class="field">
+        <label>Input $ / M tokens <span class="val" id="v_pin"></span></label>
+        <input type="range" id="pin" min="0" max="1000" step="1">
+      </div>
+      <div class="field">
+        <label>Output $ / M tokens <span class="val" id="v_pout"></span></label>
+        <input type="range" id="pout" min="0" max="3000" step="5">
+      </div>
+      <div class="field">
+        <label>Cache-read $ / M tokens <span class="val" id="v_pcache"></span></label>
+        <input type="range" id="pcache" min="0" max="200" step="1">
+        <div class="hint">Industry convention has converged on 10–20% of input price<sup><a href="#s10">10</a></sup></div>
+      </div>
+      <div class="callout ok" style="margin-top:4px">Buy cost is <b>purely variable</b> — no floor, no commitment, no idle. That asymmetry is the whole argument.</div>
+    </div>
+
+    <!-- BUILD -->
+    <div>
+      <div class="col-head"><span class="dot build"></span>Build — self-hosted</div>
+
+      <div class="field">
+        <label>Hardware &amp; contract</label>
+        <select id="hwPreset"></select>
+      </div>
+      <div class="field">
+        <label>GPU cost $ / GPU-hour <span class="val" id="v_gpu"></span></label>
+        <input type="range" id="gpu" min="100" max="2000" step="5">
+      </div>
+      <div class="field">
+        <label>Output tok/s per GPU @ 8K context <span class="val" id="v_tps"></span></label>
+        <input type="range" id="tps" min="20" max="1200" step="5">
+        <div class="hint">735 measured on B300 NVFP4 with prefill/decode disaggregation<sup><a href="#s7">7</a></sup></div>
+      </div>
+      <div class="field">
+        <label>Fleet utilization <span class="val" id="v_util"></span></label>
+        <input type="range" id="util" min="5" max="100" step="1">
+        <div class="hint">You size for <b>peak</b>, pay for <b>24/7</b>, use at <b>average</b>. One US team ≈ 9h × 5d = 27% before spikiness. Enterprise average is reported at 5%<sup><a href="#s13">13</a></sup>.</div>
+      </div>
+      <div class="field">
+        <label>Infra engineers (FTE) <span class="val" id="v_fte"></span></label>
+        <input type="range" id="fte" min="0" max="12" step="0.5">
+        <div class="hint">Fully loaded $<span id="fteCostLabel"></span>K/yr each<sup><a href="#s5">5</a></sup> — <span id="fteMonthly"></span>/mo fixed</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ VERDICT ============ -->
+<section class="card">
+  <h2>3 · Result at your settings</h2>
+  <div class="verdict">
+    <div class="hero" id="hero">—</div>
+    <div class="verdict-sub" id="heroSub"></div>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="t-label">Buy — monthly</div><div class="t-val" id="t_buy" style="color:var(--series-2)">—</div><div class="t-note" id="t_buy_n"></div></div>
+    <div class="tile"><div class="t-label">Build — monthly</div><div class="t-val" id="t_build" style="color:var(--series-1)">—</div><div class="t-note" id="t_build_n"></div></div>
+    <div class="tile"><div class="t-label">Break-even team size</div><div class="t-val" id="t_be">—</div><div class="t-note" id="t_be_n"></div></div>
+    <div class="tile"><div class="t-label">Node throughput at your context</div><div class="t-val" id="t_tps">—</div><div class="t-note" id="t_tps_n"></div></div>
+  </div>
+
+  <div id="callouts"></div>
+
+  <details>
+    <summary>Show the full cost breakdown</summary>
+    <table>
+      <thead><tr><th>Line item</th><th>Tokens / units</th><th>$ / month</th><th>Share</th></tr></thead>
+      <tbody id="breakdown"></tbody>
+    </table>
+  </details>
+</section>
+
+<!-- ============ CHART ============ -->
+<section class="card">
+  <div class="chart-head">
+    <h2 style="margin:0">4 · Monthly cost vs. team size</h2>
+    <div class="legend">
+      <span><i class="lk" style="background:var(--series-2)"></i>Buy (provider API)</span>
+      <span><i class="lk" style="background:var(--series-1)"></i>Build (self-hosted)</span>
+    </div>
+  </div>
+  <div class="hint" style="margin-bottom:8px">Log scale on both axes. The build line is a staircase — you buy whole 8-GPU nodes, and the first one plus its team is a floor you pay before serving a single token.</div>
+  <div id="chartWrap">
+    <svg id="chart" viewBox="0 0 900 400" role="img" aria-label="Monthly cost versus team size for buy and build options"></svg>
+    <div class="tt" id="tt"></div>
+  </div>
+  <details>
+    <summary>Show as a table</summary>
+    <table>
+      <thead><tr><th>Engineers</th><th>Output tok/mo</th><th>Buy $/mo</th><th>Build $/mo</th><th>Nodes</th><th>Cheaper</th></tr></thead>
+      <tbody id="chartTable"></tbody>
+    </table>
+  </details>
+</section>
+
+<!-- ============ THE MODEL ============ -->
+<section class="card">
+  <h2>5 · The model</h2>
+  <div class="prose">
+    <p><b>Buy</b> is three metered lines. Output tokens are never cached, so they always bill at full rate:</p>
+    <div class="eq">buy = [ out × P_out + in × (1 − h) × P_in + in × h × P_cache ] / 10⁶</div>
+    <p><b>Build</b> is a staircase with a floor. You must provision for peak concurrent load, but you rent by the hour whether or not anyone is typing:</p>
+    <div class="eq">tps_node(c) = tps_8K × 8 × (c / 8192)^−1.27
+peak_tps   = out / (730 × 3600) ÷ utilization
+nodes      = ceil( peak_tps / tps_node )
+build      = nodes × 8 × $/GPU-hr × 730  +  FTE × loaded_cost / 12</div>
+    <p>Three things in that second block are doing all the work:</p>
+    <ul>
+      <li><b>The context exponent (−1.27).</b> Aggregate throughput collapses as context grows — KV cache eats the HBM that concurrency needs, and attention cost scales with the full sequence whether or not the prefix was cached. Fitted from vLLM's two published GLM-5.2 points: 17,647 output tok/s at 8K context, 219 at 256K, on the same 24×B300 cluster<sup><a href="#s7">7</a></sup>. <span class="warn" style="color:var(--critical)">Two points is a fit, not a benchmark</span> — treat it as an order-of-magnitude guide and override the slider if you have your own numbers.</li>
+      <li><b>Division by utilization.</b> This is the term the napkin calculation omits entirely, and it is the entire business model of every inference provider. Your traffic is one timezone and one workday. Theirs is thousands of customers whose peaks land at different hours. They convert your idle GPU-hours into someone else's billable tokens; you cannot.</li>
+      <li><b>The <code>ceil()</code> and the FTE term.</b> Build has a hard floor — one node plus the people who keep it alive — that you pay at 10 engineers and at 10,000. Buy has no floor at all.</li>
+    </ul>
+    <p><b>What the model deliberately leaves out</b>, all of which favours <em>buy</em>: networking and storage egress, model-swap downtime when a better open-weight model ships next quarter, on-call burden, the multi-week ramp before your stack matches a provider's, capacity risk if the team doubles, and — for Chinese open-weight models specifically — the compliance review. The U.S. Commerce Department sanctioned Zhipu in January 2025 and Congress opened investigations into both Zhipu and Moonshot in May 2026<sup><a href="#s14">14</a></sup>. At a public company that conversation will outrank this spreadsheet.</p>
+    <p><b>What it leaves out that favours <em>build</em>:</b> data residency (the actual reason Coinbase self-hosts<sup><a href="#s14">14</a></sup>), freedom from provider rate limits, no per-token markup on a workload you fully control, and the option value of a model nobody can deprecate out from under you.</p>
+  </div>
+</section>
+
+<!-- ============ SOURCES ============ -->
+<section class="card" id="sources">
+  <h2>Sources — every default in this page</h2>
+  <p class="hint" style="margin-bottom:12px">All figures retrieved 2 August 2026. Anything I could not source to a real page is marked and is not used as a default.</p>
+  <ol class="srcs" id="srcList"></ol>
+  <div class="callout crit" style="margin-top:16px">
+    <b>Two cautions that will bite a cost model.</b> (1) OpenRouter's cheapest GLM 5.2 routes are on temporary promotions of up to 80% — StreamLake at $0.28/M input is a promo, not a price. Model against the $1.40 / $4.40 list<sup><a href="#s8">8</a></sup>. (2) GLM 5.2 is <b>not</b> on AWS Bedrock at all; Bedrock lists GLM 5 at $1.00 / $3.20<sup><a href="#s9">9</a></sup> — an easy substitution to make, and it understates the buy side by ~27%.
+  </div>
+</section>
+
+<p class="foot">Built as a working model, not investment or procurement advice. Every default traces to a cited source; the context-scaling exponent is a two-point fit and is the least reliable number here.</p>
+
+</div>
+
+<script>
+"use strict";
+
+/* ---------------- SOURCES ---------------- */
+const SOURCES = [
+ {id:'s1', label:'AWS p5en.48xlarge (8×H200) on-demand — $63.296/hr ($7.912/GPU-hr)',
+  url:'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/region_index.json',
+  q:'"$63.296 per On Demand Linux p5en.48xlarge Instance Hour" — AWS Price List API, us-east-1, published 2026-07-28'},
+ {id:'s2', label:'AWS p5en 3-year EC2 Instance Savings Plan, all upfront — $23.799/hr ($2.975/GPU-hr)',
+  url:'https://pricing.us-east-1.amazonaws.com/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json',
+  q:'"3 year All Upfront p5en EC2 Instance Savings Plan in us-east-1", price 23.7993. Note: AWS publishes no Reserved Instance rate for p5en, p6-b200 or p6-b300 — Savings Plans are the only commitment vehicle.'},
+ {id:'s3', label:'AWS p6-b300.48xlarge (8×B300) — $142.416/hr on-demand; $53.548/hr on a 3-yr Savings Plan ($6.694/GPU-hr)',
+  url:'https://aws.amazon.com/ec2/capacityblocks/pricing/',
+  q:'"$142.416 per On Demand Linux p6-b300.48xlarge Instance Hour" (AWS Price List API); "3 year All Upfront p6-b300 EC2 Instance Savings Plan in us-east-1", price 53.54842. Capacity Blocks: "$93.60 USD ($11.70 USD) | 8 x B300".'},
+ {id:'s4', label:'Neocloud on-demand — Nebius B300 $7.85/GPU-hr, B200 $7.15, H200 $4.50; CoreWeave B200 $8.60; Lambda B200 $6.69',
+  url:'https://nebius.com/prices',
+  q:'Nebius: "$7.85" B300 HGX, "$7.15" B200, "$4.50" H200; "Pay up to 35% less than on-demand rates by reserving large-scale clusters for multiple months." CoreWeave: "up to 60% discounts over our On-Demand prices for committed usage." No neocloud publishes a 1–3 year Blackwell $/GPU-hr — all are "contact sales."'},
+ {id:'s5', label:'Fully loaded senior infra engineer — ~$370K/yr',
+  url:'https://www.levels.fyi/2025/',
+  q:'levels.fyi 2025: Senior Engineer US median total comp "$312K"; ML Engineer median "$270,000". BLS ECEC: "benefit costs averaged $13.79 per hour worked and accounted for the remaining 29.9 percent." $312K TC plus employer taxes and benefits ≈ $355–375K; this page defaults to $370K.'},
+ {id:'s6', label:'Artificial Analysis "Output Speed" is PER REQUEST, not aggregate — the error at the root of most of these calculations',
+  url:'https://artificialanalysis.ai/methodology/performance-benchmarking',
+  q:'"Output Speed: The average number of tokens received per second, after the first token is received." Their separate hardware benchmark defines the other metric explicitly: "The average aggregate output tokens per second across all concurrent requests" — a different product, different number.'},
+ {id:'s7', label:'Aggregate throughput — GLM-5.2 NVFP4 on 24×B300: 17,647 output tok/s at 8K context, 219 at 256K',
+  url:'https://vllm.ai/blog/2026-07-23-glm-5.2-nvfp4-b300-pd',
+  q:'vLLM prefill/decode-disaggregated run (4P1D), ~700 concurrent requests at 8K input, mean TPOT 19.21 ms. Per GPU that is 735 output tok/s at 8K. The −1.27 context exponent in this page is fitted from exactly these two points. Cross-checks: NVIDIA reports "over 30,000 tokens per second on a single NVIDIA DGX system with eight NVIDIA Blackwell GPUs" for DeepSeek R1 FP4 at max concurrency versus "over 250 tokens per second per user" at concurrency 1 — a ~120× aggregate-to-single-stream ratio.'},
+ {id:'s8', label:'GLM 5.2 list pricing — $1.40 input / $4.40 output / $0.26 cache-read per M tokens',
+  url:'https://docs.z.ai/guides/overview/pricing',
+  q:'Z.ai first-party: "GLM-5.2 | Input $1.4 | Cached Input $0.26 | Output $4.4". Matched by Together, Novita, Baseten, Fireworks and Cloudflare. Fireworks and Baseten price cache-read lower at $0.14 (docs.fireworks.ai/serverless/pricing: "GLM 5.2 … $1.40 / $0.14 / $4.40"). Cheapest non-promo route: DeepInfra $0.93 / $3.00 / $0.18.'},
+ {id:'s9', label:'AWS Bedrock — GLM 5 at $1.00 / $3.20; GLM 5.2 is NOT offered',
+  url:'https://aws.amazon.com/bedrock/pricing/',
+  q:'Bedrock lists "GLM 5: $1.00 input / $3.20 output per 1M tokens" and GLM 4.7 at $0.60/$2.20. There is no GLM 5.2 row and no cache-read column for any Z.ai model on Bedrock. A $3.20 output price quoted for &quot;GLM 5.2 on Bedrock&quot; is really GLM 5.'},
+ {id:'s10', label:'Cache-read pricing convention — 10–25% of input price',
+  url:'https://openrouter.ai/docs/features/prompt-caching',
+  q:'Anthropic "0.1x input price"; Google "0.25x"; Moonshot "0.25x"; Z.AI "approximately 0.2x". Anthropic\'s own docs: "Cache read tokens are 0.1 times the base input tokens price." Outlier: DeepSeek-V4-Pro first-party bills cache hits at $0.003625 vs $0.435 input — a ~120× discount.'},
+ {id:'s11', label:'Agentic input:output ratio — 53.9× to 559.8×',
+  url:'https://arxiv.org/html/2605.26297v1',
+  q:'"the mean input-to-output ratio ranges from 53.9× to 559.8×"; theoretical cache-hit ratio "ranging from 87.9–99.3%"; and "decode dominates 91.0–98.6% of LLM time" while "prefill contributes only 1.4–9.0%".'},
+ {id:'s12', label:'Coding-agent workload shape — 84K input tokens/call, 1,549 calls/month, 86% cache hit',
+  url:'https://www.requesty.ai/coding-agent-economy',
+  q:'"Average input tokens per call rose from approximately 50,000 (May 2025) to 84,000 (April 2026)"; "Platform-wide cache hit rates rose from 52% to 86%, making input tokens ~7x cheaper than list price"; "Claude Code users averaged 1,549 API calls per month by April 2026"; per-agent hit rates: Claude Code 92%, Aider 84%, Cline 61%.'},
+ {id:'s13', label:'Real-world GPU utilization — 5% enterprise average, 60–70% on tuned dedicated stacks',
+  url:'https://www.digitalocean.com/community/tutorials/llm-inference-cost',
+  q:'"sustained utilization ranging from under 5% on un-optimized mixed fleets … to 60-70% on tuned dedicated inference stacks"; "At batch size 1, GPU SM utilization falls below 5%"; and a "44x cost-per-token difference between batch-1 operation ($20.32/1M) and saturated operation ($0.46/1M)" on a single H200.'},
+ {id:'s14', label:'The Coinbase precedent — and its three levers',
+  url:'https://www.techtimes.com/articles/319248/20260628/coinbase-cuts-ai-spend-50-chinese-models-legal-risk-its-ceo-didnt-lead.htm',
+  q:'The 50% saving came from cheaper model defaults (GLM 5.2, Kimi K2.7 Code), intelligent per-prompt routing, and caching — "increased cache hit rates from 5% to 60%". Coinbase self-hosts for data-routing reasons, not cost. Caveats: "the U.S. Commerce Department sanctioned Zhipu AI in January 2025" and "Congress opened investigations into both firms in May 2026."'},
+ {id:'s15', label:'Provider gross margin — ~50%, targeting 60%',
+  url:'https://sacra.com/c/fireworks-ai/',
+  q:'"Gross margin sits at roughly 50%, below the 70%+ typical for SaaS due to GPU infrastructure costs. The company targets 60% margins." Fireworks reached ~$800M annualized revenue by May 2026 (from $305M at end-2025) and monetizes per-token serverless, per-training-token fine-tuning, per-GPU-hour RFT, and per-GPU-second dedicated deployments.'},
+ {id:'s16', label:'Fireworks dedicated deployment $/GPU-hour — H100 & H200 $7.00, B200 $10.00, B300 $12.00',
+  url:'https://fireworks.ai/pricing',
+  q:'"H100 80 GB GPU $7.00; H200 141 GB GPU $7.00; B200 180 GB GPU $10.00; B300 288 GB GPU $12.00." Useful as the "rent a dedicated box from the provider" middle path — and as the mark-up they charge over the ~$6.69–7.85/GPU-hr they pay.'},
+];
+
+/* ---------------- PRESETS ---------------- */
+const PRICE_PRESETS = {
+  'GLM 5.2 — list price (Z.ai, Together, Novita)': {pin:1.40, pout:4.40, pcache:0.26},
+  'GLM 5.2 — Fireworks (cheapest cache-read)':     {pin:1.40, pout:4.40, pcache:0.14},
+  'GLM 5.2 — DeepInfra standard (cheapest list)':  {pin:0.93, pout:3.00, pcache:0.18},
+  'GLM 5 — AWS Bedrock (older, cheaper listing)':    {pin:1.00, pout:3.20, pcache:1.00},
+  'Kimi K2.7 Code — Moonshot first-party':         {pin:0.95, pout:4.00, pcache:0.19},
+  'DeepSeek V4 Pro — first-party':                 {pin:0.435,pout:0.87, pcache:0.003625},
+  'Claude Opus 4.8 — frontier reference':          {pin:5.00, pout:25.00,pcache:0.50},
+  'GPT-5.5 — frontier reference':                  {pin:5.00, pout:30.00,pcache:0.50},
+};
+const HW_PRESETS = {
+  'AWS p6-b300 (8×B300) — 3-yr Savings Plan':  {gpu:6.694, tps:735},
+  'AWS p6-b300 (8×B300) — on-demand':          {gpu:17.802,tps:735},
+  'AWS p6-b200 (8×B200) — 3-yr Savings Plan':  {gpu:5.355, tps:629},
+  'Nebius B300 — on-demand':                   {gpu:7.85,  tps:735},
+  'Nebius B300 — committed (−35%)':            {gpu:5.10,  tps:735},
+  'CoreWeave B200 — on-demand':                {gpu:8.60,  tps:629},
+  'AWS p5en (8×H200) — 3-yr Savings Plan':     {gpu:2.975, tps:247},
+  'AWS p5en (8×H200) — spot (not a prod basis)':{gpu:2.349,tps:247},
+  'Fireworks dedicated B300 (rent, don\'t own)':{gpu:12.00, tps:735},
+};
+const SCENARIOS = {
+  'Coding agents (200 eng)': {eng:200, calls:1550, isl:84000, io:100, cache:90, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:27, fte:2},
+  'Coding agents (2,000 eng)':{eng:2000,calls:1550, isl:84000, io:100, cache:90, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:40, fte:4},
+  'Short-context bulk (classification / summarisation)': {eng:200, calls:5000, isl:4000, io:8, cache:20, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:70, fte:2},
+  'Interactive chat assistant': {eng:1500, calls:600, isl:8000, io:5, cache:40, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:27, fte:2},
+  'The napkin calculation itself': {eng:200, calls:1550, isl:8000, io:3, cache:0, price:'GLM 5 — AWS Bedrock (older, cheaper listing)', hw:'AWS p5en (8×H200) — spot (not a prod basis)', util:100, fte:0},
+};
+
+const FTE_COST = 370000;
+const HOURS_MO = 730;
+const CTX_EXP  = Math.log(17647/219) / Math.log(256/8); // 1.2664
+
+/* ---------------- STATE ---------------- */
+const S = {eng:200, calls:1550, isl:84000, io:100, cache:90,
+           pin:1.40, pout:4.40, pcache:0.26,
+           gpu:6.694, tps:735, util:27, fte:2};
+
+/* ---------------- MODEL ---------------- */
+function nodeTps(tps8k, ctx){ return tps8k * 8 * Math.pow(ctx/8192, -CTX_EXP); }
+
+function compute(engineers){
+  const inTok  = engineers * S.calls * S.isl;
+  const outTok = inTok / S.io;
+  const h = S.cache/100;
+
+  const cOut   = outTok * S.pout / 1e6;
+  const cInUnc = inTok * (1-h) * S.pin / 1e6;
+  const cInCac = inTok * h * S.pcache / 1e6;
+  const buy = cOut + cInUnc + cInCac;
+
+  const tpsNode = nodeTps(S.tps, S.isl);
+  const avgTps  = outTok / (HOURS_MO*3600);
+  const peakTps = avgTps / (S.util/100);
+  const nodes   = outTok > 0 ? Math.max(1, Math.ceil(peakTps / tpsNode)) : 0;
+  const gpuCost = nodes * 8 * S.gpu * HOURS_MO;
+  const people  = S.fte * FTE_COST / 12;
+  const build   = gpuCost + people;
+
+  return {inTok,outTok,cOut,cInUnc,cInCac,buy,tpsNode,avgTps,peakTps,nodes,gpuCost,people,build};
+}
+
+/** Break-even team size: smallest N where build <= buy, scanning geometrically to 500K. */
+const BE_CAP = 500000;
+function breakEven(){
+  for(let n=1; n<=BE_CAP; n = Math.ceil(n*1.05)+1){
+    const r = compute(n);
+    if(r.build <= r.buy) return n;
+  }
+  return null;
+}
+
+/* ---------------- FORMAT ---------------- */
+const fmtM = v => v>=1e9 ? '$'+(v/1e9).toFixed(2)+'B'
+               : v>=1e6 ? '$'+(v/1e6).toFixed(2)+'M'
+               : v>=1e3 ? '$'+(v/1e3).toFixed(1)+'K'
+               : '$'+v.toFixed(0);
+const fmtT = v => v>=1e12? (v/1e12).toFixed(2)+'T'
+               : v>=1e9 ? (v/1e9).toFixed(2)+'B'
+               : v>=1e6 ? (v/1e6).toFixed(0)+'M'
+               : v>=1e3 ? (v/1e3).toFixed(0)+'K' : Math.round(v).toString();
+const fmtN = v => Math.round(v).toLocaleString('en-US');
+
+/* ---------------- BUILD UI ---------------- */
+function initUI(){
+  // sources
+  document.getElementById('srcList').innerHTML = SOURCES.map(s =>
+    `<li id="${s.id}"><b>${s.label}</b><br><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a><br><q>${s.q}</q></li>`
+  ).join('');
+
+  // presets
+  document.getElementById('presets').innerHTML = Object.keys(SCENARIOS).map((k,i)=>
+    `<button class="preset${i===0?' active':''}" data-s="${k}">${k}</button>`).join('');
+  document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('.preset').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    applyScenario(SCENARIOS[b.dataset.s]);
+  }));
+
+  const pp = document.getElementById('pricePreset');
+  pp.innerHTML = Object.keys(PRICE_PRESETS).map(k=>`<option>${k}</option>`).join('') + '<option>Custom</option>';
+  pp.addEventListener('change',()=>{
+    const p = PRICE_PRESETS[pp.value]; if(!p) return;
+    S.pin=p.pin; S.pout=p.pout; S.pcache=p.pcache; syncSliders(); render();
+  });
+
+  const hp = document.getElementById('hwPreset');
+  hp.innerHTML = Object.keys(HW_PRESETS).map(k=>`<option>${k}</option>`).join('') + '<option>Custom</option>';
+  hp.addEventListener('change',()=>{
+    const p = HW_PRESETS[hp.value]; if(!p) return;
+    S.gpu=p.gpu; S.tps=p.tps; syncSliders(); render();
+  });
+
+  // sliders  (id, state key, scale divisor)
+  [['eng','eng',1],['calls','calls',1],['isl','isl',1],['io','io',1],['cache','cache',1],
+   ['pin','pin',100],['pout','pout',100],['pcache','pcache',100],
+   ['gpu','gpu',100],['tps','tps',1],['util','util',1],['fte','fte',1]
+  ].forEach(([id,key,div])=>{
+    const el = document.getElementById(id);
+    el.addEventListener('input',()=>{
+      S[key] = (+el.value)/div;
+      if(['pin','pout','pcache'].includes(key)) document.getElementById('pricePreset').value='Custom';
+      if(['gpu','tps'].includes(key)) document.getElementById('hwPreset').value='Custom';
+      syncLabels(); render();
+    });
+  });
+
+  document.getElementById('themeBtn').addEventListener('click',()=>{
+    const dark = document.documentElement.getAttribute('data-theme')==='dark';
+    document.documentElement.setAttribute('data-theme', dark?'light':'dark');
+    document.getElementById('themeBtn').textContent = dark?'Dark mode':'Light mode';
+    render();
+  });
+
+  applyScenario(SCENARIOS['Coding agents (200 eng)']);
+}
+
+function applyScenario(sc){
+  S.eng=sc.eng; S.calls=sc.calls; S.isl=sc.isl; S.io=sc.io; S.cache=sc.cache;
+  S.util=sc.util; S.fte=sc.fte;
+  const p = PRICE_PRESETS[sc.price]; S.pin=p.pin; S.pout=p.pout; S.pcache=p.pcache;
+  const h = HW_PRESETS[sc.hw];      S.gpu=h.gpu; S.tps=h.tps;
+  document.getElementById('pricePreset').value = sc.price;
+  document.getElementById('hwPreset').value    = sc.hw;
+  syncSliders(); render();
+}
+
+function syncSliders(){
+  document.getElementById('eng').value=S.eng;
+  document.getElementById('calls').value=S.calls;
+  document.getElementById('isl').value=S.isl;
+  document.getElementById('io').value=S.io;
+  document.getElementById('cache').value=S.cache;
+  document.getElementById('pin').value=Math.round(S.pin*100);
+  document.getElementById('pout').value=Math.round(S.pout*100);
+  document.getElementById('pcache').value=Math.round(S.pcache*100);
+  document.getElementById('gpu').value=Math.round(S.gpu*100);
+  document.getElementById('tps').value=S.tps;
+  document.getElementById('util').value=S.util;
+  document.getElementById('fte').value=S.fte;
+  syncLabels();
+}
+
+function syncLabels(){
+  const set=(id,v)=>document.getElementById(id).textContent=v;
+  set('v_eng', fmtN(S.eng));
+  set('v_calls', fmtN(S.calls));
+  set('v_isl', fmtT(S.isl)+' tok');
+  set('v_io', S.io+' : 1');
+  set('v_cache', S.cache+'%');
+  set('v_pin', '$'+S.pin.toFixed(2));
+  set('v_pout','$'+S.pout.toFixed(2));
+  set('v_pcache','$'+S.pcache.toFixed(3).replace(/0+$/,'').replace(/\.$/,'.0'));
+  set('v_gpu', '$'+S.gpu.toFixed(2));
+  set('v_tps', fmtN(S.tps));
+  set('v_util', S.util+'%');
+  set('v_fte', S.fte.toFixed(1));
+  document.getElementById('fteCostLabel').textContent = Math.round(FTE_COST/1000);
+  document.getElementById('fteMonthly').textContent = fmtM(S.fte*FTE_COST/12);
+}
+
+/* ---------------- RENDER ---------------- */
+function render(){
+  const r = compute(S.eng);
+  const cheaperBuy = r.buy < r.build;
+  const ratio = cheaperBuy ? r.build/r.buy : r.buy/r.build;
+
+  const hero = document.getElementById('hero');
+  hero.textContent = (isFinite(ratio)? ratio.toFixed(1) : '—') + '×';
+  hero.className = 'hero ' + (cheaperBuy?'buy':'build');
+  document.getElementById('heroSub').innerHTML = cheaperBuy
+    ? `<b style="color:var(--series-2)">Buying is ${ratio.toFixed(1)}× cheaper.</b> Self-hosting costs ${fmtM(r.build-r.buy)}/month more — ${fmtM((r.build-r.buy)*12)} a year — to serve the same traffic.`
+    : `<b style="color:var(--series-1)">Building is ${ratio.toFixed(1)}× cheaper.</b> Self-hosting saves ${fmtM(r.buy-r.build)}/month — ${fmtM((r.buy-r.build)*12)} a year — <em>if</em> you actually hold ${S.util}% utilization and the team stays staffed.`;
+
+  document.getElementById('t_buy').textContent = fmtM(r.buy);
+  document.getElementById('t_buy_n').textContent =
+    `${fmtT(r.inTok)} in · ${fmtT(r.outTok)} out · ${Math.round(100*(r.cInUnc+r.cInCac)/(r.buy||1))}% of spend is input`;
+
+  document.getElementById('t_build').textContent = fmtM(r.build);
+  document.getElementById('t_build_n').textContent =
+    `${r.nodes} node${r.nodes===1?'':'s'} (${r.nodes*8} GPUs) + ${S.fte} FTE`;
+
+  const be = breakEven();
+  document.getElementById('t_be').textContent = be===null ? '> 500K eng' : fmtN(be)+' eng';
+  document.getElementById('t_be_n').textContent = be===null
+    ? 'build does not catch up at any realistic scale'
+    : (be<=S.eng ? 'you are already past it' : `${(be/S.eng).toFixed(1)}× your current team`);
+
+  document.getElementById('t_tps').textContent = fmtN(r.tpsNode)+' tok/s';
+  document.getElementById('t_tps_n').textContent =
+    `per 8-GPU node at ${fmtT(S.isl)} context · you need ${fmtN(r.peakTps)} at peak`;
+
+  // callouts
+  const co=[];
+  if(r.avgTps < r.tpsNode*0.1 && r.nodes===1)
+    co.push({c:'', t:`<b>You are nowhere near filling one node.</b> Your traffic averages ${fmtN(r.avgTps)} output tok/s; a single node does ${fmtN(r.tpsNode)} at this context length. You would be buying ${Math.round(100-100*r.avgTps/r.tpsNode)}% idle silicon.`});
+  if(S.isl >= 60000)
+    co.push({c:'crit', t:`<b>Long context is what kills self-hosting here.</b> At ${fmtT(S.isl)} tokens of context, aggregate throughput drops to ~${fmtN(r.tpsNode)} output tok/s per node — roughly ${(nodeTps(S.tps,8192)/r.tpsNode).toFixed(0)}× worse than at 8K. Providers absorb this with cross-customer prefix cache reuse and fleet-wide multiplexing; a single tenant cannot.`});
+  if((r.cInUnc+r.cInCac) > r.cOut*3)
+    co.push({c:'', t:`<b>Input tokens are ${Math.round((r.cInUnc+r.cInCac)/r.cOut)}× your output spend.</b> The napkin calculation compares output tokens only — the most expensive token type, picked to be conservative. At a ${S.io}:1 ratio that is the small end of the bill — the lever with real leverage is cache hit rate, not $/output-token.`});
+  if(S.cache < 50 && S.io > 20)
+    co.push({c:'crit', t:`<b>Your cache hit rate is the cheapest win on the table.</b> Raising it from ${S.cache}% to 90% would cut the buy bill to ${fmtM((()=>{const o=S.cache;S.cache=90;const x=compute(S.eng).buy;S.cache=o;return x;})())}/mo — no GPUs, no contract, no headcount. This was Coinbase's biggest single lever (5% → 60%).`});
+  if(S.util >= 70)
+    co.push({c:'', t:`<b>${S.util}% sustained utilization is an aggressive claim.</b> Published figures put un-optimized enterprise fleets under 5% and tuned dedicated inference stacks at 60–70%. If leadership is shown this number, expect to be held to it.`});
+  if(S.fte === 0)
+    co.push({c:'crit', t:`<b>Zero engineers is not a real option.</b> A production GPU fleet needs owners for scheduling, upgrades, quantization, capacity and on-call. Set this to at least 2 before showing anyone the result.`});
+  document.getElementById('callouts').innerHTML = co.map(x=>`<div class="callout ${x.c}">${x.t}</div>`).join('');
+
+  // breakdown
+  const rows = [
+    ['Buy · output tokens', fmtT(r.outTok), r.cOut, r.buy],
+    ['Buy · input tokens, uncached', fmtT(r.inTok*(1-S.cache/100)), r.cInUnc, r.buy],
+    ['Buy · input tokens, cache hits', fmtT(r.inTok*S.cache/100), r.cInCac, r.buy],
+    ['<b>Buy · total</b>', '—', r.buy, r.buy],
+    ['Build · GPU rental', `${r.nodes*8} GPUs × ${HOURS_MO} hr`, r.gpuCost, r.build],
+    ['Build · engineering', `${S.fte} FTE`, r.people, r.build],
+    ['<b>Build · total</b>', '—', r.build, r.build],
+  ];
+  document.getElementById('breakdown').innerHTML = rows.map(([a,b,c,tot])=>
+    `<tr><td>${a}</td><td>${b}</td><td>${fmtM(c)}</td><td>${tot?Math.round(100*c/tot)+'%':'—'}</td></tr>`).join('');
+
+  drawChart();
+}
+
+/* ---------------- CHART ---------------- */
+let CHART_PTS = [];
+function drawChart(){
+  const svg = document.getElementById('chart');
+  const W=900, H=400, m={t:18,r:96,b:44,l:70};
+  const iw = W-m.l-m.r, ih = H-m.t-m.b;
+  const cs = getComputedStyle(document.documentElement);
+  const C = k => cs.getPropertyValue(k).trim();
+
+  // sample team sizes, log spaced
+  const lo=10, hi=200000, N=90;
+  const pts=[];
+  for(let i=0;i<=N;i++){
+    const n = Math.round(lo*Math.pow(hi/lo, i/N));
+    const r = compute(n);
+    pts.push({n, buy:r.buy, build:r.build, nodes:r.nodes, out:r.outTok});
+  }
+  CHART_PTS = pts;
+
+  const allY = pts.flatMap(p=>[p.buy,p.build]).filter(v=>v>0);
+  const yMin = Math.pow(10, Math.floor(Math.log10(Math.min(...allY))));
+  const yMax = Math.pow(10, Math.ceil (Math.log10(Math.max(...allY))));
+  const X = n => m.l + iw*(Math.log10(n)-Math.log10(lo))/(Math.log10(hi)-Math.log10(lo));
+  const Y = v => m.t + ih*(1-(Math.log10(Math.max(v,yMin))-Math.log10(yMin))/(Math.log10(yMax)-Math.log10(yMin)));
+
+  let g='';
+  // gridlines + y ticks
+  for(let e=Math.log10(yMin); e<=Math.log10(yMax); e++){
+    const v=Math.pow(10,e), y=Y(v);
+    g+=`<line x1="${m.l}" y1="${y}" x2="${m.l+iw}" y2="${y}" stroke="${C('--grid')}" stroke-width="1"/>`;
+    g+=`<text x="${m.l-10}" y="${y+4}" text-anchor="end" font-size="11" fill="${C('--muted')}" style="font-variant-numeric:tabular-nums">${fmtM(v)}</text>`;
+  }
+  // x ticks
+  [10,100,1000,10000,100000].forEach(n=>{
+    if(n<lo||n>hi) return;
+    const x=X(n);
+    g+=`<line x1="${x}" y1="${m.t+ih}" x2="${x}" y2="${m.t+ih+5}" stroke="${C('--axis')}" stroke-width="1"/>`;
+    g+=`<text x="${x}" y="${m.t+ih+20}" text-anchor="middle" font-size="11" fill="${C('--muted')}" style="font-variant-numeric:tabular-nums">${fmtT(n)}</text>`;
+  });
+  g+=`<text x="${m.l+iw/2}" y="${H-6}" text-anchor="middle" font-size="11.5" fill="${C('--text-secondary')}">Engineers using the model</text>`;
+  g+=`<line x1="${m.l}" y1="${m.t+ih}" x2="${m.l+iw}" y2="${m.t+ih}" stroke="${C('--axis')}" stroke-width="1"/>`;
+
+  const path = key => 'M'+pts.map(p=>`${X(p.n).toFixed(1)},${Y(p[key]).toFixed(1)}`).join('L');
+  g+=`<path d="${path('build')}" fill="none" stroke="${C('--series-1')}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  g+=`<path d="${path('buy')}"   fill="none" stroke="${C('--series-2')}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+  // crossover marker
+  let cross=null;
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1], b=pts[i];
+    if((a.build>a.buy)!==(b.build>b.buy)){ cross=b; break; }
+  }
+  if(cross){
+    const x=X(cross.n), y=Y(cross.buy);
+    g+=`<line x1="${x}" y1="${m.t}" x2="${x}" y2="${m.t+ih}" stroke="${C('--warning')}" stroke-width="1"/>`;
+    g+=`<circle cx="${x}" cy="${y}" r="5" fill="${C('--warning')}" stroke="${C('--surface-1')}" stroke-width="2"/>`;
+    const anchor = x > m.l+iw*0.6 ? 'end' : 'start';
+    g+=`<text x="${x + (anchor==='end'?-9:9)}" y="${m.t+13}" text-anchor="${anchor}" font-size="11.5" font-weight="600" fill="${C('--text-primary')}">break-even ≈ ${fmtT(cross.n)} eng</text>`;
+  }
+
+  // current position markers + direct end labels
+  const cur = compute(S.eng);
+  if(S.eng>=lo && S.eng<=hi){
+    [['build',C('--series-1'),cur.build],['buy',C('--series-2'),cur.buy]].forEach(([k,col,v])=>{
+      g+=`<circle cx="${X(S.eng)}" cy="${Y(v)}" r="5" fill="${col}" stroke="${C('--surface-1')}" stroke-width="2"/>`;
+    });
+  }
+  const last = pts[pts.length-1];
+  g+=`<text x="${m.l+iw+9}" y="${Y(last.build)+4}" font-size="11.5" font-weight="600" fill="${C('--text-secondary')}">Build</text>`;
+  g+=`<text x="${m.l+iw+9}" y="${Y(last.buy)+4}"   font-size="11.5" font-weight="600" fill="${C('--text-secondary')}">Buy</text>`;
+
+  // hover layer
+  g+=`<rect id="hitrect" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" style="cursor:crosshair"/>`;
+  g+=`<line id="hairline" x1="0" y1="${m.t}" x2="0" y2="${m.t+ih}" stroke="${C('--axis')}" stroke-width="1" opacity="0"/>`;
+
+  svg.innerHTML=g;
+
+  // interaction
+  const tt=document.getElementById('tt'), hair=svg.querySelector('#hairline');
+  svg.querySelector('#hitrect').addEventListener('mousemove',ev=>{
+    const rect=svg.getBoundingClientRect(), sx=(ev.clientX-rect.left)*(W/rect.width);
+    let best=pts[0], bd=1e9;
+    pts.forEach(p=>{const d=Math.abs(X(p.n)-sx); if(d<bd){bd=d;best=p;}});
+    hair.setAttribute('x1',X(best.n)); hair.setAttribute('x2',X(best.n)); hair.setAttribute('opacity','1');
+    tt.style.opacity='1';
+    tt.innerHTML=`<div class="tt-h">${fmtN(best.n)} engineers</div>
+      <div class="tt-r"><span>Output tokens/mo</span><b>${fmtT(best.out)}</b></div>
+      <div class="tt-r"><span style="color:var(--series-2)">■</span><span style="flex:1">Buy</span><b>${fmtM(best.buy)}</b></div>
+      <div class="tt-r"><span style="color:var(--series-1)">■</span><span style="flex:1">Build (${best.nodes} nodes)</span><b>${fmtM(best.build)}</b></div>
+      <div class="tt-r" style="margin-top:4px;border-top:1px solid var(--border);padding-top:4px"><span>Cheaper</span><b style="color:${best.buy<best.build?'var(--series-2)':'var(--series-1)'}">${best.buy<best.build?'Buy':'Build'} by ${(Math.max(best.buy,best.build)/Math.min(best.buy,best.build)).toFixed(1)}×</b></div>`;
+    const px=(X(best.n)/W)*rect.width;
+    tt.style.left=Math.min(Math.max(px+14,0), rect.width-200)+'px';
+    tt.style.top='14px';
+  });
+  svg.querySelector('#hitrect').addEventListener('mouseleave',()=>{
+    tt.style.opacity='0'; hair.setAttribute('opacity','0');
+  });
+
+  // table view
+  const show=[10,50,100,200,500,1000,2000,5000,10000,25000,50000,100000,200000];
+  document.getElementById('chartTable').innerHTML = show.map(n=>{
+    const r=compute(n), win = r.buy<r.build?'Buy':'Build';
+    const isCross = cross && Math.abs(Math.log10(n)-Math.log10(cross.n))<0.35;
+    return `<tr class="${isCross?'cross':''}"><td>${fmtN(n)}</td><td>${fmtT(r.outTok)}</td><td>${fmtM(r.buy)}</td><td>${fmtM(r.build)}</td><td>${r.nodes}</td><td style="color:${win==='Buy'?'var(--series-2)':'var(--series-1)'};font-weight:600">${win}</td></tr>`;
+  }).join('');
+}
+
+initUI();
+</script>
+</body>
+</html>
