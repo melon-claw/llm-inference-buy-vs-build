@@ -109,6 +109,82 @@ Flip the context slider to 4K — bulk classification, summarisation, extraction
 
 **So the useful question is not "is self-hosting cheaper." It is "how long are our prompts, and can we hold utilization above ~50%."**
 
+## When building actually wins
+
+Most of the above reads as an argument for buying. It isn't — it's an argument that the *usual* workload fails a test people don't know they're taking. There is a real regime where self-hosting wins by 3–4×. Three gates, ordered by how many workloads die at each. All three must pass.
+
+### Gate 1 — the slope: is build cheaper *per token*?
+
+If it isn't, no amount of volume rescues you; every additional token widens the gap.
+
+```
+tps_node × utilization  >  10⁶ × node_$/hr  ÷  ( 3600 × buy_$ per M output )
+```
+
+For an 8×B300 node on a 3-year Savings Plan ($53.55/hr), the right-hand side lands between **1,000 and 1,700 effective tok/s** across ordinary open-weight price points. Multiply your node's throughput *at your context length* by the utilization you can actually hold.
+
+Because throughput falls as roughly `ctx^-1.27` while the buy price *rises* with context (more input tokens per call), this gate tightens from both ends at once:
+
+| Workload | Context | Token mix | Node tok/s | Buy $/M-out | Min. utilization |
+|---|---|---|---|---|---|
+| Bulk classification / tagging, offline | 4K | 8:1, 20% cache | 14,577 | $13.78 | **7%** |
+| Document extraction, queued overnight | 8K | 8:1, 20% cache | 6,059 | $13.78 | **18%** |
+| Short-context chat, business hours | 8K | 5:1, 40% cache | 6,059 | $9.12 | **27%** |
+| RAG Q&A, moderate context | 16K | 12:1, 50% cache | 2,519 | $14.36 | **41%** |
+| Coding agents, long context | 84K | 100:1, 90% cache | 308 | $41.80 | **115% — impossible** |
+
+Same hardware, same model, same price list in every row. The only things that change are context length and token mix.
+
+### Gate 2 — the floor: is there enough volume to amortize it?
+
+Passing gate 1 only means the *slope* is favourable. One node plus its team costs **~$100.8K/month** before serving a single token — $39.1K of GPU and $61.7K of people.
+
+```
+break-even output tokens/mo  ≈  ( node_$/mo + team_$/mo ) ÷ buy_$ per M output
+```
+
+At $13.78/M that is **~7.3B output tokens per month**, and it has to fit inside one node's ceiling — otherwise you buy a second node and the floor moves with you. That interaction separates the middle rows from the top ones:
+
+- **Bulk 4K** — break-even 7.3B, one-node ceiling 32.6B. Comfortable margin. **Build wins.**
+- **Extraction 8K** — break-even 7.3B, ceiling 14.3B. Works, with half the headroom.
+- **RAG 16K** — slope only 1.2× better, so the floor doesn't clear until **~8 nodes / ~26B output tokens a month**. Real, but a far bigger commitment than the gate-1 number implies.
+- **Chat 8K at 27%** — passes gate 1 by 0.3%, which is noise. Chasing it would take **~540 nodes**. Treat as buy.
+
+### Gate 3 — durability: can you hold it for the contract term?
+
+The rates that make this work are 1–3 year commitments. AWS publishes no Reserved Instance option for H200 or Blackwell instances at all — only Savings Plans — and every neocloud gates committed Blackwell pricing behind "contact sales." On-demand pricing does not clear gate 1 for most workloads.
+
+So the question is not "is our utilization 85% today" but "will it still be 85% in month 30." Three things break that bet: volume that migrates to a different model, a reorg that redirects the traffic, and — most commonly — a better open-weight model shipping next quarter, which is a *good* outcome you now have to migrate to on your own schedule and your own downtime.
+
+### The case that passes, in full
+
+| Assumption | Value | Why |
+|---|---|---|
+| Workload | Offline batch classification | No interactive latency SLA — the enabling condition for everything below |
+| Context per call | 4K tokens | Short prompt + one item. Keeps node throughput at 14,577 tok/s |
+| Input : output | 8 : 1 | A label or short structured record out, not prose |
+| Cache hit rate | 20% | Deliberately low — items are unique, only the system prompt repeats |
+| Utilization | 85% | A queue, not a request stream. You control arrival, so you saturate batches. **This is the whole trick.** |
+| Hardware | 8×B300, 3-yr Savings Plan | $53.55/hr. On-demand ($142.42/hr) does not clear gate 1 |
+| Team | 2 FTE | ~$370K/yr fully loaded each. Not optional |
+| Volume | ≥ 7.3B output tok/mo | ≈ 490K documents/day at 500 output tokens each |
+
+Below 7.3B output tokens a month, buying wins. At the one-node ceiling of 32.6B — about 2.2M documents a day, 12,563 output tok/s sustained around the clock — building costs $100.8K/month against $448.6K to buy. **4.5× the other way.**
+
+The shape of the winning case is consistent: **short prompts, high steady volume, no latency SLA, and a queue you control.** Batch enrichment, catalogue tagging, log and transaction classification, embedding-adjacent scoring, offline evaluation harnesses. Interactive traffic fails on utilization; long-context agentic traffic fails on throughput before utilization even matters.
+
+### Reasons to build that this model can't price
+
+Worth separating honestly, because in practice these are often the *actual* reason and the cost model gets recruited afterwards to justify a decision already made.
+
+- **Data residency.** Prompts never leave your VPC. A compliance answer, not a cost answer — and legitimate on its own.
+- **No rate limits.** A provider's per-account throughput ceiling is a real constraint on burst workloads.
+- **Model permanence.** Nobody can deprecate a checkpoint on your own disk. Genuine option value if a workload is validated against one model's specific behaviour.
+- **Custom weights.** Fine-tuning or RL-tuning on proprietary data changes the calculus — though providers sell that too, billed per GPU-hour, and at low utilization renting still beats owning.
+- **Capability the market won't sell you.** Unusual quantization, a modified serving stack, speculative decoding tuned to your token distribution, or a model no provider hosts.
+
+Each is a real reason to build. None is a reason to expect it to be *cheaper*. If a proposal claims both compliance benefits and cost savings, check that the cost half survives gates 1 and 2 on its own — usually it won't, and the honest pitch is "this costs 3× more and here is why it's worth it."
+
 ## The model
 
 **Buy** is three metered lines. Output tokens are never cached, so they always bill at full rate:
