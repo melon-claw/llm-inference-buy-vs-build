@@ -137,6 +137,18 @@ ol.srcs{padding-left:22px}
 .prose li{margin-bottom:6px}
 .eq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:var(--plane);border:1px solid var(--border);border-radius:7px;padding:10px 13px;margin:10px 0;overflow-x:auto;color:var(--text-primary);white-space:pre;line-height:1.7}
 .foot{margin-top:26px;font-size:12px;color:var(--muted);text-align:center;line-height:1.6}
+
+.hero-note{background:var(--plane);border:1px solid var(--border);border-left:3px solid var(--series-2);border-radius:0 10px 10px 0;padding:14px 18px;margin:16px 0 0}
+.hero-note .hn-k{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px}
+.hero-note .hn-v{font-size:17px;font-weight:600;color:var(--text-primary);line-height:1.4;margin-bottom:6px}
+.hero-note .hn-s{font-size:13.5px;color:var(--text-secondary);line-height:1.6}
+.badge{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:5px;background:color-mix(in srgb,var(--warning) 22%,transparent);color:var(--text-primary);vertical-align:middle;margin-left:7px}
+.toggles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tgl{background:var(--plane);border:1px solid var(--border);border-radius:7px;padding:6px 11px;cursor:pointer;font:inherit;font-size:12.5px;color:var(--text-secondary)}
+.tgl.on{background:var(--series-1);border-color:var(--series-1);color:#fff}
+table.tl th,table.tl td{text-align:left;font-variant-numeric:normal}
+table.tl td:nth-child(2){white-space:nowrap;font-weight:600;color:var(--text-primary)}
+.chg li{margin-bottom:9px}
 </style>
 </head>
 <body>
@@ -146,82 +158,88 @@ ol.srcs{padding-left:22px}
   <div>
     <h1>LLM inference: buy vs. build</h1>
     <p class="sub"><b>The question:</b> we are paying a provider per token. Open-weight models are now close enough on our tasks. Should we rent GPUs and serve one ourselves instead?</p>
-    <p class="sub">The napkin calculation that usually answers it — GPU cost per hour against the model's published tokens/sec — is wrong by about <b>20× in one direction and 5× in the other</b>, and the two errors do not cancel. This page does the arithmetic properly, and every default value is sourced. See <a href="#sources" style="color:var(--series-1)">Sources</a>.</p>
+    <p class="sub">The napkin calculation that usually answers it — GPU cost per hour against the model's published tokens/sec — is wrong in both directions at once. This page does the arithmetic properly, and every default value is sourced. See <a href="#sources" style="color:var(--series-1)">Sources</a> and <a href="#revision" style="color:var(--series-1)">Revision notes</a>.</p>
   </div>
   <button class="themebtn" id="themeBtn">Dark mode</button>
 </header>
 
-<!-- ============ WHERE THE ORIGINAL MATH BROKE ============ -->
+<section class="card">
+  <div class="hero-note">
+    <div class="hn-k">The headline result</div>
+    <div class="hn-v">For long-context agentic workloads there is no break-even. Not at any team size.</div>
+    <div class="hn-s">At the default settings, self-hosting costs <b>$306.66</b> per million output tokens against <b>$41.80</b> to buy &mdash; and even under the most generous possible reading, with perfectly flat load and no redundancy, it is <b>$122.66</b>. Because build is more expensive <em>per token</em>, more volume makes it worse, not better — the two lines never cross. Scale is the usual argument for self-hosting, and here it is not an argument at all. For short-context batch work the picture reverses completely; <a href="#build-wins" style="color:var(--series-1)">section 6</a> derives exactly where the boundary sits.</div>
+  </div>
+</section>
+
 <section class="card">
   <h2>The napkin calculation, corrected</h2>
-  <p class="prose" style="margin:-4px 0 14px">The usual first pass: take a GPU box's hourly price, take the model's published throughput, multiply out a month, compare against the provider's per-token rate. Every term is defensible on its own. Five of them are wrong. Worked below with a concrete case — one 8-GPU node serving a trillion-parameter sparse MoE in the GLM 5.2 / Kimi K2.7 class, versus buying the same tokens from a provider.</p>
+  <p class="prose" style="margin:-4px 0 14px">The usual first pass: take a GPU box's hourly price, take the model's published throughput, multiply out a month, compare against the provider's per-token rate. Every term is defensible on its own. Six of them are wrong. Worked below with a concrete case — one 8-GPU node serving a trillion-parameter sparse MoE in the GLM 5.2 / Kimi K2.7 class.</p>
   <table>
     <thead><tr><th>Assumption</th><th>Napkin math</th><th>Corrected</th><th>Effect</th></tr></thead>
     <tbody>
-      <tr><td>Throughput of one 8-GPU node</td><td>280 tok/s</td><td>~5,900 tok/s <span class="hint" style="display:inline">(8×B300, 8K ctx)</span></td><td style="color:var(--good)">≈21× too low</td></tr>
+      <tr><td>Throughput of one 8-GPU node</td><td>280 tok/s</td><td>~5,900 tok/s <span class="hint" style="display:inline">(8&times;B300, 8K ctx)</span></td><td style="color:var(--good)">&asymp;21&times; too low</td></tr>
       <tr><td>GPU price basis</td><td>$23.19/hr spot</td><td>$63.30 on-demand / $23.80 3-yr</td><td style="color:var(--critical)">spot is not a prod basis</td></tr>
       <tr><td>Tokens counted</td><td>output only</td><td>input dominates ~90% of spend</td><td style="color:var(--critical)">wrong side of the ledger</td></tr>
-      <tr><td>Utilization</td><td>100% implied</td><td>~20–30% for one team</td><td style="color:var(--critical)">3–5× cost inflation</td></tr>
+      <tr><td>Load shape</td><td>flat, 24/7</td><td>195 h/mo of traffic, peaks 2&ndash;3&times; the mean</td><td style="color:var(--critical)">3&ndash;9&times; cost inflation</td></tr>
+      <tr><td>Redundancy</td><td>none</td><td>N+1 is the production floor</td><td style="color:var(--critical)">omitted entirely</td></tr>
       <tr><td>Engineering headcount</td><td>$0</td><td>~$62K/mo for 2 FTE</td><td style="color:var(--critical)">omitted entirely</td></tr>
     </tbody>
   </table>
-  <div class="callout">The errors point in <b>opposite</b> directions and do not cancel. Under-counting throughput makes self-hosting look ~21× worse than it is; ignoring input tokens, utilization and headcount make it look far better. Which one dominates turns almost entirely on <b>context length</b> — a variable the napkin calculation does not contain at all, and the one this page is really about.</div>
+  <div class="callout">The errors point in <b>opposite</b> directions and do not cancel. Under-counting throughput makes self-hosting look ~21&times; worse than it is; ignoring input tokens, load shape, redundancy and headcount make it look far better. Which one dominates turns almost entirely on <b>context length</b> &mdash; a variable the napkin calculation does not contain at all.</div>
 </section>
 
-<!-- ============ CALCULATOR ============ -->
 <section class="card">
-  <h2>1 · Scenario</h2>
+  <h2>1 &middot; Scenario</h2>
   <div class="presets" id="presets"></div>
-  <div class="hint" style="margin-top:10px">Presets set every slider below. Adjust anything afterwards — the model recomputes live.</div>
+  <div class="hint" style="margin-top:10px">Presets set every control below. Adjust anything afterwards &mdash; the model recomputes live.</div>
 </section>
 
 <section class="card">
-  <h2>2 · Inputs</h2>
+  <h2>2 &middot; Inputs</h2>
   <div class="grid3">
 
-    <!-- WORKLOAD -->
     <div>
       <div class="col-head"><span class="dot work"></span>Workload</div>
-
       <div class="field">
         <label>Users or batch workers <span class="val" id="v_eng"></span></label>
         <input type="range" id="eng" min="10" max="5000" step="10">
         <div class="hint">Engineers for a coding agent; parallel workers for a batch pipeline</div>
       </div>
-
       <div class="field">
         <label>API calls / user / month <span class="val" id="v_calls"></span></label>
         <input type="range" id="calls" min="100" max="6000" step="50">
         <div class="hint">Claude Code users averaged 1,549/mo by Apr 2026<sup><a href="#s12">12</a></sup></div>
       </div>
-
       <div class="field">
         <label>Input tokens per call (context) <span class="val" id="v_isl"></span></label>
-        <input type="range" id="isl" min="2000" max="256000" step="1000">
-        <div class="hint">Rose from ~50K (2025) to ~84K (Apr 2026) for coding agents<sup><a href="#s12">12</a></sup>. <b>This is the single most important slider.</b></div>
+        <input type="range" id="isl" min="2000" max="262144" step="1000">
+        <div class="hint">Rose from ~50K (2025) to ~84K (Apr 2026) for coding agents<sup><a href="#s12">12</a></sup>. <b>The single most important control.</b></div>
       </div>
-
       <div class="field">
         <label>Input : output token ratio <span class="val" id="v_io"></span></label>
-        <input type="range" id="io" min="3" max="400" step="1">
-        <div class="hint">Agentic workloads measured at 53.9×–559.8×<sup><a href="#s11">11</a></sup>; chat is closer to 3–10×</div>
+        <input type="range" id="io" min="3" max="560" step="1">
+        <div class="hint">Agentic workloads measured at 53.9&times;&ndash;559.8&times;<sup><a href="#s11">11</a></sup>; chat is closer to 3&ndash;10&times;</div>
       </div>
-
       <div class="field">
         <label>Prompt cache hit rate <span class="val" id="v_cache"></span></label>
         <input type="range" id="cache" min="0" max="99" step="1">
-        <div class="hint">Platform-wide 86%; Claude Code 92%<sup><a href="#s12">12</a></sup>. Coinbase went 5% → 60%<sup><a href="#s14">14</a></sup></div>
+        <div class="hint">Platform-wide 86%; Claude Code 92%<sup><a href="#s12">12</a></sup></div>
+      </div>
+      <div class="field">
+        <label>Traffic hours / month <span class="val" id="v_th"></span></label>
+        <input type="range" id="th" min="40" max="730" step="5">
+        <div class="hint">195 = one timezone, 9h &times; 5d. 730 = an always-on queue.</div>
+      </div>
+      <div class="field">
+        <label>Peak : average within those hours <span class="val" id="v_pf"></span></label>
+        <input type="range" id="pf" min="100" max="400" step="5">
+        <div class="hint">You size for the peak. Interactive traffic runs 2&ndash;3&times;; a queue you control runs ~1&times;.</div>
       </div>
     </div>
 
-    <!-- BUY -->
     <div>
-      <div class="col-head"><span class="dot buy"></span>Buy — provider API</div>
-
-      <div class="field">
-        <label>Price preset</label>
-        <select id="pricePreset"></select>
-      </div>
+      <div class="col-head"><span class="dot buy"></span>Buy &mdash; provider API</div>
+      <div class="field"><label>Price preset</label><select id="pricePreset"></select></div>
       <div class="field">
         <label>Input $ / M tokens <span class="val" id="v_pin"></span></label>
         <input type="range" id="pin" min="0" max="1000" step="1">
@@ -233,497 +251,542 @@ ol.srcs{padding-left:22px}
       <div class="field">
         <label>Cache-read $ / M tokens <span class="val" id="v_pcache"></span></label>
         <input type="range" id="pcache" min="0" max="200" step="1">
-        <div class="hint">Industry convention has converged on 10–20% of input price<sup><a href="#s10">10</a></sup></div>
+        <div class="hint">10&ndash;25% of input price by convention<sup><a href="#s10">10</a></sup></div>
       </div>
-      <div class="callout ok" style="margin-top:4px">Buy cost is <b>purely variable</b> — no floor, no commitment, no idle. That asymmetry is the whole argument.</div>
+      <div class="callout ok" style="margin-top:4px">Buy cost is <b>purely variable</b> &mdash; no floor, no commitment, no idle, no redundancy to provision. That asymmetry is most of the argument.</div>
+      <div class="callout" style="margin-top:10px"><b>No cache-write premium is modelled, and for these models that is correct.</b> Z.ai, Moonshot, Fireworks, Together, DeepInfra, Baseten and Novita all charge nothing to write to the prompt cache<sup><a href="#s17">17</a></sup>. The 1.25&times; write fee is a frontier-lab convention (Anthropic, and now OpenAI's gpt-5.6 family) &mdash; it applies only if you pick a frontier preset.</div>
     </div>
 
-    <!-- BUILD -->
     <div>
-      <div class="col-head"><span class="dot build"></span>Build — self-hosted</div>
-
-      <div class="field">
-        <label>Hardware &amp; contract</label>
-        <select id="hwPreset"></select>
-      </div>
+      <div class="col-head"><span class="dot build"></span>Build &mdash; self-hosted</div>
+      <div class="field"><label>Hardware &amp; contract</label><select id="hwPreset"></select></div>
       <div class="field">
         <label>GPU cost $ / GPU-hour <span class="val" id="v_gpu"></span></label>
-        <input type="range" id="gpu" min="100" max="2000" step="5">
+        <input type="range" id="gpu" min="50" max="2000" step="5">
       </div>
       <div class="field">
         <label>Output tok/s per GPU @ 8K context <span class="val" id="v_tps"></span></label>
         <input type="range" id="tps" min="20" max="1200" step="5">
-        <div class="hint">735 measured on B300 NVFP4 with prefill/decode disaggregation<sup><a href="#s7">7</a></sup></div>
+        <div class="hint">735 measured on 24&times;B300 NVFP4, prefill/decode disaggregated, under a mean-TPOT&nbsp;&le;&nbsp;20&nbsp;ms SLA<sup><a href="#s7">7</a></sup></div>
       </div>
       <div class="field">
-        <label>Fleet utilization <span class="val" id="v_util"></span></label>
-        <input type="range" id="util" min="5" max="100" step="1">
-        <div class="hint">You size for <b>peak</b>, pay for <b>24/7</b>, use at <b>average</b>. One US team ≈ 9h × 5d = 27% before spikiness. Enterprise average is reported at 5%<sup><a href="#s13">13</a></sup>.</div>
+        <label>Billing</label>
+        <select id="billing">
+          <option value="0">Committed contract &mdash; billed 24/7 (730 h/mo)</option>
+          <option value="1">Scale to zero &mdash; billed only during traffic hours</option>
+        </select>
+        <div class="hint">Scale-to-zero needs on-demand rates (~2.7&times; committed<sup><a href="#s3">3</a></sup>) &mdash; switch the hardware preset too.</div>
+      </div>
+      <div class="toggles" style="margin-top:12px">
+        <button class="tgl" id="tglN1">N+1 redundancy</button>
       </div>
       <div class="field">
         <label>Infra engineers (FTE) <span class="val" id="v_fte"></span></label>
         <input type="range" id="fte" min="0" max="12" step="0.5">
-        <div class="hint">Fully loaded $<span id="fteCostLabel"></span>K/yr each<sup><a href="#s5">5</a></sup> — <span id="fteMonthly"></span>/mo fixed</div>
+        <div class="hint">Fully loaded $370K/yr each<sup><a href="#s5">5</a></sup> &mdash; <span id="fteMonthly"></span>/mo fixed, and flat regardless of fleet size (a simplification that favours build)</div>
       </div>
+      <div class="callout crit" style="margin-top:4px"><b>Both sides of this column are conservative in build's favour.</b> The 735 tok/s benchmark ran with <em>no prefix-cache hits at all</em><sup><a href="#s7">7</a></sup>, so a real self-hosted deployment with vLLM's prefix caching would beat it on prefill-heavy traffic. And headcount does not scale with fleet size here. Both push the build number down.</div>
     </div>
   </div>
 </section>
 
-<!-- ============ VERDICT ============ -->
 <section class="card">
-  <h2>3 · Result at your settings</h2>
+  <h2>3 &middot; Result at your settings</h2>
   <div class="verdict">
-    <div class="hero" id="hero">—</div>
+    <div class="hero" id="hero">&mdash;</div>
     <div class="verdict-sub" id="heroSub"></div>
   </div>
-
   <div class="tiles">
-    <div class="tile"><div class="t-label">Buy — monthly</div><div class="t-val" id="t_buy" style="color:var(--series-2)">—</div><div class="t-note" id="t_buy_n"></div></div>
-    <div class="tile"><div class="t-label">Build — monthly</div><div class="t-val" id="t_build" style="color:var(--series-1)">—</div><div class="t-note" id="t_build_n"></div></div>
-    <div class="tile"><div class="t-label">Break-even scale</div><div class="t-val" id="t_be">—</div><div class="t-note" id="t_be_n"></div></div>
-    <div class="tile"><div class="t-label">Node throughput at your context</div><div class="t-val" id="t_tps">—</div><div class="t-note" id="t_tps_n"></div></div>
+    <div class="tile"><div class="t-label">Buy &mdash; monthly</div><div class="t-val" id="t_buy" style="color:var(--series-2)">&mdash;</div><div class="t-note" id="t_buy_n"></div></div>
+    <div class="tile"><div class="t-label">Build &mdash; monthly</div><div class="t-val" id="t_build" style="color:var(--series-1)">&mdash;</div><div class="t-note" id="t_build_n"></div></div>
+    <div class="tile"><div class="t-label">Marginal $ / M output tok</div><div class="t-val" id="t_marg">&mdash;</div><div class="t-note" id="t_marg_n"></div></div>
+    <div class="tile"><div class="t-label">Break-even scale</div><div class="t-val" id="t_be">&mdash;</div><div class="t-note" id="t_be_n"></div></div>
   </div>
-
   <div id="callouts"></div>
-
   <details>
     <summary>Show the full cost breakdown</summary>
-    <table>
-      <thead><tr><th>Line item</th><th>Tokens / units</th><th>$ / month</th><th>Share</th></tr></thead>
-      <tbody id="breakdown"></tbody>
-    </table>
+    <table><thead><tr><th>Line item</th><th>Tokens / units</th><th>$ / month</th><th>Share</th></tr></thead><tbody id="breakdown"></tbody></table>
   </details>
 </section>
 
-<!-- ============ CHART ============ -->
 <section class="card">
   <div class="chart-head">
-    <h2 style="margin:0">4 · Monthly cost vs. scale</h2>
+    <h2 style="margin:0">4 &middot; Monthly cost vs. scale</h2>
     <div class="legend">
       <span><i class="lk" style="background:var(--series-2)"></i>Buy (provider API)</span>
       <span><i class="lk" style="background:var(--series-1)"></i>Build (self-hosted)</span>
     </div>
   </div>
-  <div class="hint" style="margin-bottom:8px">Log scale on both axes. The build line is a staircase — you buy whole 8-GPU nodes, and the first one plus its team is a floor you pay before serving a single token.</div>
+  <div class="hint" style="margin-bottom:8px">Log scale on both axes. Build is a staircase &mdash; you buy whole 8-GPU nodes, and the first one plus its team is a floor you pay before serving a single token. If the two lines run parallel, build is losing on marginal cost and no volume will fix it.</div>
   <div id="chartWrap">
     <svg id="chart" viewBox="0 0 900 400" role="img" aria-label="Monthly cost versus scale for buy and build options"></svg>
     <div class="tt" id="tt"></div>
   </div>
   <details>
     <summary>Show as a table</summary>
-    <table>
-      <thead><tr><th>Users</th><th>Output tok/mo</th><th>Buy $/mo</th><th>Build $/mo</th><th>Nodes</th><th>Cheaper</th></tr></thead>
-      <tbody id="chartTable"></tbody>
-    </table>
+    <table><thead><tr><th>Users</th><th>Output tok/mo</th><th>Buy $/mo</th><th>Build $/mo</th><th>Nodes</th><th>Cheaper</th></tr></thead><tbody id="chartTable"></tbody></table>
   </details>
 </section>
 
-<!-- ============ WHEN BUILDING WINS ============ -->
-<section class="card">
-  <h2>5 · When building actually wins</h2>
+<section class="card" id="sensitivity">
+  <h2>5 &middot; What would have to be true for build to win</h2>
+  <p class="prose">A single-variable sweep from your current settings. Each bar moves <em>one</em> input to its most build-favourable plausible value and holds everything else fixed. The dashed line is parity; bars to the left of it mean building is cheaper.</p>
+  <div class="legend" style="margin:12px 0 4px">
+    <span><i class="lk" style="background:var(--series-2)"></i>Buy still cheaper</span>
+    <span><i class="lk" style="background:var(--series-1)"></i>Build becomes cheaper</span>
+  </div>
+  <div id="tornWrap" style="position:relative">
+    <svg id="tornado" viewBox="0 0 900 330" role="img" aria-label="Sensitivity of the buy versus build ratio to each input"></svg>
+  </div>
+  <details>
+    <summary>Show as a table</summary>
+    <table><thead><tr><th>Lever</th><th>From</th><th>To</th><th>Build $/mo</th><th>Buy $/mo</th><th>Result</th></tr></thead><tbody id="tornTable"></tbody></table>
+  </details>
+  <div id="tornNote"></div>
+</section>
+
+<section class="card" id="build-wins">
+  <h2>6 &middot; When building actually wins</h2>
   <div class="prose">
-    <p>Most of this page reads as an argument for buying. It isn't — it's an argument that the <em>usual</em> workload fails a test people don't know they're taking. There is a real regime where self-hosting wins by 3–4×, and it is worth knowing precisely where its edges are.</p>
-    <p><b>Three gates. All three must pass.</b> They are ordered by how many workloads die at each.</p>
+    <p>Most of this page reads as an argument for buying. It isn't &mdash; it's an argument that the <em>usual</em> workload fails a test people don't know they're taking. There is a real regime where self-hosting wins by 4&times;. Three gates, ordered by how many workloads die at each. All three must pass.</p>
 
-    <h3 style="margin-top:18px">Gate 1 — the slope: is build cheaper <em>per token</em>?</h3>
-    <p>If it isn't, no amount of volume rescues you — every additional token widens the gap. Build's marginal cost has to come in under buy's:</p>
-    <div class="eq">tps_node × utilization  >  10⁶ × node_$/hr  ÷  ( 3600 × buy_$ per M output )</div>
-    <p>For an 8×B300 node on a 3-year Savings Plan — <b>$53.55/hr</b><sup><a href="#s3">3</a></sup> — the right-hand side lands between <b>1,000 and 1,700 effective tok/s</b> across ordinary open-weight price points. Multiply your node's throughput <em>at your context length</em> by the utilization you can actually hold, and compare.</p>
-    <p>Because throughput falls as roughly ctx<sup>−1.27</sup> while the buy price <em>rises</em> with context (more input tokens per call), this gate tightens from both ends at once. That is why the minimum-utilization column below climbs so steeply:</p>
-
+    <h3 style="margin-top:18px">Gate 1 &mdash; the slope: is build cheaper <em>per token</em>?</h3>
+    <p>If it isn't, no amount of volume rescues you.</p>
+    <div class="eq">tps_node &times; utilization  &gt;  10&#8310; &times; node_$/hr  &divide;  ( 3600 &times; buy_$ per M output )</div>
+    <p>For an 8&times;B300 node on a 3-year Savings Plan &mdash; <b>$53.55/hr</b><sup><a href="#s3">3</a></sup> &mdash; the right-hand side lands between <b>1,000 and 1,700 effective tok/s</b> across ordinary open-weight price points. Because throughput falls with context while the buy price <em>rises</em> with it (more input tokens per call), this gate tightens from both ends at once:</p>
     <table>
       <thead><tr><th>Workload</th><th>Context</th><th>Token mix</th><th>Node tok/s</th><th>Buy $/M-out</th><th>Min. utilization</th></tr></thead>
       <tbody>
-        <tr><td>Bulk classification / tagging, offline</td><td>4K</td><td>8:1, 20% cache</td><td>14,577</td><td>$13.78</td><td style="color:var(--good);font-weight:600">7%</td></tr>
-        <tr><td>Document extraction, queued overnight</td><td>8K</td><td>8:1, 20% cache</td><td>6,059</td><td>$13.78</td><td style="color:var(--good);font-weight:600">18%</td></tr>
-        <tr><td>Short-context chat, business hours</td><td>8K</td><td>5:1, 40% cache</td><td>6,059</td><td>$9.12</td><td style="color:var(--warning);font-weight:600">27%</td></tr>
-        <tr><td>RAG Q&amp;A, moderate context</td><td>16K</td><td>12:1, 50% cache</td><td>2,519</td><td>$14.36</td><td style="color:var(--warning);font-weight:600">41%</td></tr>
-        <tr><td>Coding agents, long context</td><td>84K</td><td>100:1, 90% cache</td><td>308</td><td>$41.80</td><td style="color:var(--critical);font-weight:600">115% — impossible</td></tr>
+        <tr><td>Bulk classification / tagging, offline</td><td>4K</td><td>8:1, 20% cache</td><td>12,358</td><td>$13.78</td><td style="color:var(--good);font-weight:600">9%</td></tr>
+        <tr><td>Document extraction, queued overnight</td><td>8K</td><td>8:1, 20% cache</td><td>5,882</td><td>$13.78</td><td style="color:var(--good);font-weight:600">18%</td></tr>
+        <tr><td>Short-context chat, business hours</td><td>8K</td><td>5:1, 40% cache</td><td>5,882</td><td>$9.12</td><td style="color:var(--warning);font-weight:600">28%</td></tr>
+        <tr><td>RAG Q&amp;A, moderate context</td><td>16K</td><td>12:1, 50% cache</td><td>2,800</td><td>$14.36</td><td style="color:var(--warning);font-weight:600">37%</td></tr>
+        <tr><td>Coding agents, long context</td><td>84K</td><td>100:1, 90% cache</td><td>437</td><td>$41.80</td><td style="color:var(--critical);font-weight:600">81%</td></tr>
       </tbody>
     </table>
-    <div class="hint" style="margin-top:6px">Same hardware, same model, same provider price list in every row. The only things that change are context length and token mix.</div>
+    <div class="hint" style="margin-top:6px">Same hardware, same model, same price list in every row. Only context length and token mix change. <b>81% sustained utilization is not achievable for interactive traffic</b> that arrives 195 hours a month with 2&ndash;3&times; peaks &mdash; the ceiling there is roughly 27% before burstiness, ~11% after.</div>
 
-    <h3>Gate 2 — the floor: is there enough volume to amortize it?</h3>
-    <p>Passing gate 1 only means the <em>slope</em> is favourable. One node plus the team that runs it costs <b>~$100.8K/month</b> before serving a single token — $39.1K of GPU and $61.7K of people. Volume has to be large enough to bury that:</p>
-    <div class="eq">break-even output tokens/mo  ≈  ( node_$/mo + team_$/mo ) ÷ buy_$ per M output</div>
-    <p>At $13.78/M that is <b>~7.3B output tokens per month</b>, and it has to fit inside one node's ceiling — otherwise you buy a second node and the floor moves with you. That interaction is what separates the middle two rows above from the top two:</p>
+    <h3>Gate 2 &mdash; the floor: is there enough volume to amortize it?</h3>
+    <p>Passing gate 1 only makes the <em>slope</em> favourable. One node plus its team costs <b>~$100.8K/month</b> before serving a single token &mdash; $39.1K of GPU and $61.7K of people.</p>
+    <div class="eq">break-even output tokens/mo  &asymp;  ( node_$/mo + team_$/mo ) &divide; buy_$ per M output</div>
+    <p>At $13.78/M that is <b>~7.3B output tokens per month</b>, and it must fit inside one node's ceiling or you buy a second node and the floor moves with you:</p>
     <ul>
-      <li><b>Bulk 4K</b> — break-even 7.3B, one-node ceiling 32.6B. Comfortable margin. <b>Build wins.</b></li>
-      <li><b>Extraction 8K</b> — break-even 7.3B, ceiling 14.3B. Works, but with half the headroom.</li>
-      <li><b>RAG 16K</b> — the slope is only 1.2× better, so the floor doesn't clear until <b>~8 nodes / ~26B output tokens a month</b>. Real, but a much bigger commitment than the gate-1 number suggests.</li>
-      <li><b>Chat 8K at 27%</b> — passes gate 1 by 0.3%, which is noise. Chasing it would take <b>~540 nodes</b>. Treat as buy.</li>
+      <li><b>Bulk 4K</b> &mdash; break-even 7.3B, one-node ceiling 32.5B. <b>Build wins</b>, with 4.4&times; headroom.</li>
+      <li><b>Extraction 8K</b> &mdash; break-even 7.3B, ceiling 15.5B. Works, with half the headroom.</li>
+      <li><b>RAG 16K</b> &mdash; slope only 1.3&times; better, so the floor doesn't clear until roughly <b>7 nodes / 25B output tokens a month</b>.</li>
+      <li><b>Chat 8K at 27%</b> &mdash; misses gate 1 by a hair. Treat as buy.</li>
     </ul>
 
-    <h3>Gate 3 — durability: can you hold it for the contract term?</h3>
-    <p>The rates that make any of this work are 1–3 year commitments — AWS publishes no Reserved Instance option for H200 or Blackwell instances at all, only Savings Plans<sup><a href="#s2">2</a></sup>, and every neocloud gates committed Blackwell pricing behind "contact sales"<sup><a href="#s4">4</a></sup>. On-demand pricing does not clear gate 1 for most workloads. So the question is not "is our utilization 85% today" but "will it still be 85% in month 30." Three things break that bet: volume that moves to a different model, a team reorg that redirects the traffic, and — most commonly — a better open-weight model shipping next quarter, which is a <em>good</em> outcome you now have to migrate to on your own schedule and your own downtime.</p>
+    <h3>Gate 3 &mdash; durability: can you hold it for the contract term?</h3>
+    <p>The rates that make this work are 1&ndash;3 year commitments. AWS publishes no Reserved Instance option for H200 or Blackwell at all, only Savings Plans<sup><a href="#s2">2</a></sup>, and every neocloud gates committed Blackwell pricing behind "contact sales"<sup><a href="#s4">4</a></sup>. On-demand at 2.7&times; the committed rate does not clear gate 1 for most workloads &mdash; though <b>scale-to-zero</b> is a real middle path the model now prices: billing on-demand for only the ~195 hours a month you have traffic costs <b>~$27.8K/node</b> against $39.1K committed, and is strictly better than a committed node you idle two-thirds of the time.</p>
+    <p>So the question is not "is utilization 85% today" but "will it still be 85% in month 30." Three things break that bet: volume migrating to a different model, a reorg redirecting the traffic, and &mdash; most commonly &mdash; a better open-weight model shipping next quarter, which is a <em>good</em> outcome you now have to migrate to on your own schedule and your own downtime.</p>
 
     <h3>The case that passes, in full</h3>
-    <p>Every assumption behind the top row, so you can check it against your own numbers:</p>
     <table class="tl">
       <thead><tr><th>Assumption</th><th>Value</th><th>Why</th></tr></thead>
       <tbody>
-        <tr><td>Workload</td><td>Offline batch classification</td><td>No interactive latency SLA — the enabling condition for everything below</td></tr>
-        <tr><td>Context per call</td><td>4K tokens</td><td>Short prompt + one item. Keeps node throughput at 14,577 tok/s</td></tr>
+        <tr><td>Workload</td><td>Offline batch classification</td><td>No interactive latency SLA &mdash; the enabling condition for everything below</td></tr>
+        <tr><td>Context per call</td><td>4K tokens</td><td>Short prompt + one item. Keeps node throughput at 12,358 tok/s</td></tr>
         <tr><td>Input : output</td><td>8 : 1</td><td>A label or short structured record out, not prose</td></tr>
-        <tr><td>Cache hit rate</td><td>20%</td><td>Deliberately low — items are unique, only the system prompt repeats</td></tr>
-        <tr><td>Utilization</td><td>85%</td><td>A queue, not a request stream. You control arrival, so you saturate batches. <b>This is the whole trick.</b></td></tr>
-        <tr><td>Hardware</td><td>8×B300, 3-yr Savings Plan</td><td>$53.55/hr<sup><a href="#s3">3</a></sup>. On-demand ($142.42/hr) does not clear gate 1</td></tr>
+        <tr><td>Cache hit rate</td><td>20%</td><td>Deliberately low &mdash; items are unique, only the system prompt repeats</td></tr>
+        <tr><td>Traffic hours</td><td>730 / month</td><td>A queue that never drains, not a request stream</td></tr>
+        <tr><td>Peak : average</td><td>1.0&times;</td><td>You control arrival, so you saturate batches. <b>This is the whole trick.</b></td></tr>
+        <tr><td>Hardware</td><td>8&times;B300, 3-yr Savings Plan</td><td>$53.55/hr<sup><a href="#s3">3</a></sup>. On-demand 24/7 ($142.42/hr) does not clear gate 1</td></tr>
         <tr><td>Team</td><td>2 FTE</td><td>~$370K/yr fully loaded each<sup><a href="#s5">5</a></sup>. Not optional</td></tr>
-        <tr><td>Volume</td><td>≥ 7.3B output tok/mo</td><td>≈ 490K documents/day at 500 output tokens each</td></tr>
+        <tr><td>Volume</td><td>&ge; 7.3B output tok/mo</td><td>&asymp; 490K documents/day at 500 output tokens each</td></tr>
       </tbody>
     </table>
-    <p style="margin-top:12px">Below 7.3B output tokens a month, buying wins. At the one-node ceiling of 32.6B — about 2.2M documents a day, 12,563 output tok/s sustained around the clock — building costs $100.8K/month against $448.6K to buy. <b>4.5× the other way.</b></p>
+    <p style="margin-top:12px">Below 7.3B output tokens a month, buying wins. At the one-node ceiling of 32.5B &mdash; about 2.2M documents a day &mdash; building costs $100.8K/month against $447.4K to buy. <b>4.4&times; the other way.</b></p>
     <div class="callout ok">The shape of the winning case is consistent: <b>short prompts, high steady volume, no latency SLA, and a queue you control.</b> Batch enrichment, catalogue tagging, log and transaction classification, embedding-adjacent scoring, offline evaluation harnesses. Interactive traffic fails on utilization; long-context agentic traffic fails on throughput before utilization even matters.</div>
 
     <h3>Reasons to build that this model can't price</h3>
-    <p>Worth separating honestly, because in practice they are often the <em>actual</em> reason and the cost model gets recruited afterwards to justify a decision already made. That is fine — just don't let a spreadsheet built backwards from the answer be the thing you show leadership.</p>
+    <p>Worth separating honestly, because in practice these are often the <em>actual</em> reason and the cost model gets recruited afterwards to justify a decision already made.</p>
     <ul>
-      <li><b>Data residency.</b> Prompts never leave your VPC. This is a compliance answer, not a cost answer, and it is legitimate on its own — it is the stated reason behind the best-known example of an enterprise self-hosting open-weight models<sup><a href="#s14">14</a></sup>, whose 50% saving actually came from routing and caching.</li>
-      <li><b>No rate limits.</b> A provider's per-account throughput ceiling is a real constraint on burst workloads, and one you cannot negotiate away quickly.</li>
-      <li><b>Model permanence.</b> Nobody can deprecate a checkpoint sitting on your own disk. If a workload is validated against one specific model's behaviour, that has genuine option value.</li>
-      <li><b>Custom weights.</b> Once you are fine-tuning or RL-tuning on proprietary data, the calculus changes — though note the providers sell that too, billed per GPU-hour<sup><a href="#s16">16</a></sup>, and at low utilization renting is still cheaper than owning.</li>
-      <li><b>Capability the market won't sell you.</b> Unusual quantization, a modified serving stack, speculative decoding tuned to your token distribution, or a model no provider hosts.</li>
+      <li><b>Data residency.</b> Prompts never leave your VPC. A compliance answer, not a cost answer, and legitimate on its own &mdash; it is the stated reason behind the best-known enterprise example<sup><a href="#s14">14</a></sup>, whose 50% saving actually came from routing and caching.</li>
+      <li><b>No rate limits.</b> A provider's per-account throughput ceiling is a real constraint on burst workloads.</li>
+      <li><b>Model permanence.</b> Nobody can deprecate a checkpoint on your own disk.</li>
+      <li><b>Custom weights.</b> Fine-tuning or RL-tuning on proprietary data changes the calculus &mdash; though providers sell that too, billed per GPU-hour<sup><a href="#s16">16</a></sup>.</li>
+      <li><b>Capability the market won't sell you.</b> Unusual quantization, a modified serving stack, or a model no provider hosts.</li>
     </ul>
-    <div class="callout crit">Each of these is a real reason to build. None of them is a reason to expect it to be <em>cheaper</em>. If a proposal claims both compliance benefits and cost savings, check that the cost half survives gates 1 and 2 on its own — in most cases it won't, and the honest pitch is "this costs us 3× more and here is why it's worth it."</div>
+    <div class="callout crit">Each is a real reason to build. None is a reason to expect it to be <em>cheaper</em>. If a proposal claims both compliance benefits and cost savings, check that the cost half survives gates 1 and 2 on its own &mdash; usually it won't, and the honest pitch is "this costs 3&times; more and here is why it's worth it."</div>
   </div>
 </section>
 
-<!-- ============ THE MODEL ============ -->
 <section class="card">
-  <h2>6 · The model</h2>
+  <h2>7 &middot; The model</h2>
   <div class="prose">
     <p><b>Buy</b> is three metered lines. Output tokens are never cached, so they always bill at full rate:</p>
-    <div class="eq">buy = [ out × P_out + in × (1 − h) × P_in + in × h × P_cache ] / 10⁶</div>
-    <p><b>Build</b> is a staircase with a floor. You must provision for peak concurrent load, but you rent by the hour whether or not anyone is typing:</p>
-    <div class="eq">tps_node(c) = tps_8K × 8 × (c / 8192)^−1.27
-peak_tps   = out / (730 × 3600) ÷ utilization
-nodes      = ceil( peak_tps / tps_node )
-build      = nodes × 8 × $/GPU-hr × 730  +  FTE × loaded_cost / 12</div>
-    <p>Three things in that second block are doing all the work:</p>
+    <div class="eq">buy = [ out &times; P_out + in &times; (1 &minus; h) &times; P_in + in &times; h &times; P_cache ] / 10&#8310;</div>
+    <p><b>Build</b> is a staircase with a floor. You size for peak concurrent load, and you rent by the hour whether or not anyone is typing:</p>
+    <div class="eq">tps_node(c) = interpolate( published curve, c ) &times; gpus
+peak_tps    = out / (traffic_hours &times; 3600) &times; peak_factor
+nodes       = ceil( peak_tps / tps_node )  [ + 1 if N+1 ]
+billed_hrs  = 730  (committed)   or   traffic_hours  (scale to zero)
+build       = nodes &times; 8 &times; $/GPU-hr &times; billed_hrs  +  FTE &times; loaded_cost / 12</div>
+
+    <h3>The context curve &mdash; five published points, not a two-point fit</h3>
+    <p>This is the load-bearing input, so it uses every point the source publishes rather than a power law through the endpoints. All five come from one vLLM run: GLM-5.2-NVFP4 on 24&times;B300, prefill/decode disaggregated, 8192-token input, 1000-token output, held to a <b>mean TTFT &le; 2.5 s and mean TPOT &le; 20 ms SLA</b><sup><a href="#s7">7</a></sup>.</p>
+    <table>
+      <thead><tr><th>Input context</th><th>Aggregate output tok/s (24 GPUs)</th><th>Concurrency</th><th>Local exponent</th><th>Provenance</th></tr></thead>
+      <tbody>
+        <tr><td>8K</td><td>17,647</td><td>~700</td><td>&mdash;</td><td>printed label</td></tr>
+        <tr><td>16K</td><td>~8,400</td><td>~300</td><td>1.07</td><td>digitized, &plusmn;4%</td></tr>
+        <tr><td>32K</td><td>~4,250</td><td>&mdash;</td><td>0.98</td><td>digitized, &plusmn;16% bracket</td></tr>
+        <tr><td>64K</td><td>~2,030</td><td>&mdash;</td><td>1.07</td><td>digitized, &plusmn;16% bracket</td></tr>
+        <tr><td>256K</td><td>219</td><td>~25</td><td>1.61</td><td>printed label</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:10px">The decay has <b>two regimes</b>, not one. From 8K to 64K the local exponent sits near 1.0 &mdash; total throughput barely moves (162K &rarr; 125K tok/s), so the output decline is mostly the arithmetic of a near-fixed token budget being spent on more input. Past 64K it steepens to ~1.6, and that is the real cliff: total throughput halves while concurrency collapses to ~25. <b>An earlier revision of this page fitted a single power law through the two endpoints, which produced an exponent of 1.27 and understated node throughput by up to 60% in the 32&ndash;64K range.</b> That fit is gone; the numbers above replace it.</p>
+    <p>The mechanism, in the source's own words: <em>"Because prefill cost grows with context length, concurrency settles lower as input length rises."</em> Per-token speed actually <em>improves</em> slightly with context here (TPOT 19.2 ms at 8K, 16.6 ms at 64K) precisely because concurrency is being cut to hold the SLA. So this is a concurrency-collapse curve, not a per-token-slowdown curve &mdash; which also means it is specific to a 20 ms TPOT target. A looser latency budget would shift the whole curve up.</p>
+
+    <h3>What is still not modelled</h3>
     <ul>
-      <li><b>The context exponent (−1.27).</b> Aggregate throughput collapses as context grows — KV cache eats the HBM that concurrency needs, and attention cost scales with the full sequence whether or not the prefix was cached. Fitted from vLLM's two published GLM-5.2 points: 17,647 output tok/s at 8K context, 219 at 256K, on the same 24×B300 cluster<sup><a href="#s7">7</a></sup>. <span class="warn" style="color:var(--critical)">Two points is a fit, not a benchmark</span> — treat it as an order-of-magnitude guide and override the slider if you have your own numbers.</li>
-      <li><b>Division by utilization.</b> This is the term the napkin calculation omits entirely, and it is the entire business model of every inference provider. Your traffic is one timezone and one workday. Theirs is thousands of customers whose peaks land at different hours. They convert your idle GPU-hours into someone else's billable tokens; you cannot.</li>
-      <li><b>The <code>ceil()</code> and the FTE term.</b> Build has a hard floor — one node plus the people who keep it alive — that you pay at 10 users and at 10,000. Buy has no floor at all.</li>
+      <li><b>Prefill and prefix caching on the build side &mdash; the largest known bias, and it favours <em>buy</em>.</b> The benchmark ran with <em>no prefix-cache hits at all</em><sup><a href="#s7">7</a></sup>, so the 735 tok/s figure is a compute-only worst case. A real vLLM deployment with automatic prefix caching would skip most prefill on repeated prefixes, while the buy side is credited with a 90% cache hit. Build's true throughput on cache-friendly traffic is higher than modelled, so <b>every build number here is somewhat pessimistic</b> &mdash; by how much, this model can't say.</li>
+      <li><b>Headcount is flat in fleet size.</b> Two FTE run one node and twenty. Favours build at scale.</li>
+      <li><b>Interactivity is fixed at the benchmark's 20 ms TPOT.</b> A stricter per-stream latency target would cut usable capacity; a looser one would raise it.</li>
+      <li><b>32K and 64K carry a &plusmn;16% bracket</b> &mdash; the source's two chart panels disagree there and only 8K and 256K are printed labels.</li>
+      <li><b>Networking, storage, egress, on-call, and migration downtime</b> &mdash; all real, all omitted, all favouring buy.</li>
     </ul>
-    <p><b>What the model deliberately leaves out</b>, all of which favours <em>buy</em>: networking and storage egress, model-swap downtime when a better open-weight model ships next quarter, on-call burden, the multi-week ramp before your stack matches a provider's, capacity risk if the team doubles, and — for Chinese open-weight models specifically — the compliance review. The U.S. Commerce Department sanctioned Zhipu in January 2025 and Congress opened investigations into both Zhipu and Moonshot in May 2026<sup><a href="#s14">14</a></sup>. At a public company that conversation will outrank this spreadsheet.</p>
-    <p><b>What it leaves out that favours <em>build</em>:</b> data residency (the actual reason Coinbase self-hosts<sup><a href="#s14">14</a></sup>), freedom from provider rate limits, no per-token markup on a workload you fully control, and the option value of a model nobody can deprecate out from under you.</p>
   </div>
 </section>
 
-<!-- ============ SOURCES ============ -->
 <section class="card" id="sources">
-  <h2>Sources — every default in this page</h2>
-  <p class="hint" style="margin-bottom:12px">All figures retrieved 2 August 2026. Anything I could not source to a real page is marked and is not used as a default.</p>
+  <h2>Sources &mdash; every default in this page</h2>
+  <p class="hint" style="margin-bottom:12px">All figures retrieved 2 August 2026. Anything that could not be traced to a real page is marked and is not used as a default.</p>
   <ol class="srcs" id="srcList"></ol>
   <div class="callout crit" style="margin-top:16px">
-    <b>Two cautions that will bite a cost model.</b> (1) OpenRouter's cheapest GLM 5.2 routes are on temporary promotions of up to 80% — StreamLake at $0.28/M input is a promo, not a price. Model against the $1.40 / $4.40 list<sup><a href="#s8">8</a></sup>. (2) GLM 5.2 is <b>not</b> on AWS Bedrock at all; Bedrock lists GLM 5 at $1.00 / $3.20<sup><a href="#s9">9</a></sup> — an easy substitution to make, and it understates the buy side by ~27%.
+    <b>Three cautions that will bite a cost model.</b> (1) The cheapest aggregator routes for GLM 5.2 are temporary promotions of up to 80% &mdash; model against the $1.40 / $4.40 list<sup><a href="#s8">8</a></sup>. (2) GLM 5.2 is <b>not</b> on AWS Bedrock at all; Bedrock lists GLM 5 at $1.00 / $3.20<sup><a href="#s9">9</a></sup>, and quoting it understates the buy side by ~27%. (3) Z.ai currently lists cached-input <em>storage</em> as "Limited-time Free"<sup><a href="#s17">17</a></sup> &mdash; an explicit placeholder for a future charge that would raise the buy side.
   </div>
 </section>
 
-<p class="foot">Built as a working model, not investment or procurement advice. Every default traces to a cited source; the context-scaling exponent is a two-point fit and is the least reliable number here.</p>
+<section class="card" id="revision">
+  <h2>Revision notes</h2>
+  <div class="prose chg">
+    <p>This page was revised on <b>2 August 2026</b> following an external review that recomputed the model independently. The review confirmed the arithmetic (context exponent, per-GPU throughput, the buy formula, the 730 h/mo reserved-node charge, the AWS on-demand rate, and the cache-read convention all checked out) and raised nine substantive critiques. What changed:</p>
+    <ul>
+      <li><b>The two-point power-law fit is gone.</b> The review's first critique was that the whole "context is decisive" claim rested on a curve fitted through exactly two points, exact by construction and unconstrained in between. Re-reading the source turned up <b>five</b> published points, not two. The curve now interpolates all five. The old fit understated node throughput by up to <b>60% at 64K</b> and 46% at 84K, and it masked a genuine two-regime structure. Consequences: the default buy-vs-build ratio moved from 12.8&times; to 9.3&times; on a like-for-like basis, and the coding-agent row of the gate-1 table moved from <b>"115% &mdash; impossible" to "81%"</b> &mdash; still unreachable for interactive traffic, but no longer a mathematical impossibility. That correction makes the build case stronger than the page previously claimed.</li>
+      <li><b>Load shape is now two controls, not one.</b> The old single "utilization" slider silently conflated duty cycle with burstiness &mdash; 27% assumed perfectly flat load inside work hours. Traffic hours and peak:average are now separate, and the default carries a 2.5&times; peak factor. This <em>raises</em> the default build cost from $139.9K to $178.9K.</li>
+      <li><b>N+1 redundancy</b> is a toggle, on by default for interactive presets. One node is not a production posture.</li>
+      <li><b>Scale-to-zero billing</b> is modelled. Renting on-demand for only the hours you have traffic (~195/mo) costs ~$27.8K/node against $39.1K committed &mdash; a real strategy the page previously ignored, and strictly better than idling a committed node.</li>
+      <li><b>The no-break-even result is now the headline</b>, at the top of the page, rather than something you had to infer from a chart with two parallel lines.</li>
+      <li><b>A sensitivity section</b> replaces hand-waving about robustness. It sweeps each input to its most build-favourable plausible value and shows what it would take to flip the answer.</li>
+      <li><b>The benchmark configuration is now cited in full</b> &mdash; ISL 8192 / OSL 1000, SLA-constrained at mean TPOT &le; 20 ms, and critically <em>zero prefix-cache hits</em>. The review was right that prefill was unaccounted for; the honest answer is that the benchmark bakes in prefill at an 8:1 ratio with no caching, which makes the build side conservative rather than optimistic. That is now stated as the largest known bias in the model.</li>
+      <li><b>Cache-write pricing was investigated and found not to apply.</b> The review flagged an omitted cache-write premium. For open-weight providers there isn't one: Z.ai, Moonshot, Fireworks, Together, DeepInfra, Baseten and Novita all charge nothing to write<sup><a href="#s17">17</a></sup>. It is a frontier-lab convention (Anthropic 1.25&times;/2&times;; OpenAI's gpt-5.6 family 1.25&times;) and applies only to the frontier presets. No change to the model, but the finding is now documented.</li>
+      <li><b>A cheap-hardware preset</b> was added, and the GPU slider now reaches $0.50/GPU-hr, so the "neoclouds would be 40&ndash;55% cheaper" objection can be tested directly. It does not flip the default result &mdash; see the sensitivity section.</li>
+    </ul>
+    <p><b>Raised and deliberately not changed:</b> headcount still does not scale with fleet size (favours build, now documented); interactivity is still pinned to the benchmark's 20 ms TPOT rather than parameterised, because no source publishes the throughput/latency Pareto for this model at these context lengths.</p>
+  </div>
+</section>
+
+<p class="foot">A cost model, not procurement or investment advice. Every default traces to a cited source. The 32K and 64K points on the context curve are digitized from a chart and carry a &plusmn;16% bracket &mdash; they are the least reliable numbers here.</p>
 
 </div>
 
 <script>
 "use strict";
 
-/* ---------------- SOURCES ---------------- */
 const SOURCES = [
- {id:'s1', label:'AWS p5en.48xlarge (8×H200) on-demand — $63.296/hr ($7.912/GPU-hr)',
+ {id:'s1', label:'AWS p5en.48xlarge (8x H200) on-demand - $63.296/hr ($7.912/GPU-hr)',
   url:'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/region_index.json',
-  q:'"$63.296 per On Demand Linux p5en.48xlarge Instance Hour" — AWS Price List API, us-east-1, published 2026-07-28'},
- {id:'s2', label:'AWS p5en 3-year EC2 Instance Savings Plan, all upfront — $23.799/hr ($2.975/GPU-hr)',
+  q:'"$63.296 per On Demand Linux p5en.48xlarge Instance Hour" - AWS Price List API, us-east-1, published 2026-07-28'},
+ {id:'s2', label:'AWS p5en 3-year EC2 Instance Savings Plan, all upfront - $23.799/hr ($2.975/GPU-hr)',
   url:'https://pricing.us-east-1.amazonaws.com/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json',
-  q:'"3 year All Upfront p5en EC2 Instance Savings Plan in us-east-1", price 23.7993. Note: AWS publishes no Reserved Instance rate for p5en, p6-b200 or p6-b300 — Savings Plans are the only commitment vehicle.'},
- {id:'s3', label:'AWS p6-b300.48xlarge (8×B300) — $142.416/hr on-demand; $53.548/hr on a 3-yr Savings Plan ($6.694/GPU-hr)',
+  q:'"3 year All Upfront p5en EC2 Instance Savings Plan in us-east-1", price 23.7993. AWS publishes no Reserved Instance rate for p5en, p6-b200 or p6-b300 - Savings Plans are the only commitment vehicle.'},
+ {id:'s3', label:'AWS p6-b300.48xlarge (8x B300) - $142.416/hr on-demand ($17.802/GPU-hr); $53.548/hr on a 3-yr Savings Plan ($6.694/GPU-hr)',
   url:'https://aws.amazon.com/ec2/capacityblocks/pricing/',
-  q:'"$142.416 per On Demand Linux p6-b300.48xlarge Instance Hour" (AWS Price List API); "3 year All Upfront p6-b300 EC2 Instance Savings Plan in us-east-1", price 53.54842. Capacity Blocks: "$93.60 USD ($11.70 USD) | 8 x B300".'},
- {id:'s4', label:'Neocloud on-demand — Nebius B300 $7.85/GPU-hr, B200 $7.15, H200 $4.50; CoreWeave B200 $8.60; Lambda B200 $6.69',
+  q:'"$142.416 per On Demand Linux p6-b300.48xlarge Instance Hour" (AWS Price List API); "3 year All Upfront p6-b300 EC2 Instance Savings Plan in us-east-1", price 53.54842. On-demand is 2.66x the committed rate - which is what makes scale-to-zero interesting only below ~37% duty cycle.'},
+ {id:'s4', label:'Neocloud on-demand - Nebius B300 $7.85/GPU-hr, B200 $7.15, H200 $4.50; CoreWeave B200 $8.60; Lambda B200 $6.69',
   url:'https://nebius.com/prices',
-  q:'Nebius: "$7.85" B300 HGX, "$7.15" B200, "$4.50" H200; "Pay up to 35% less than on-demand rates by reserving large-scale clusters for multiple months." CoreWeave: "up to 60% discounts over our On-Demand prices for committed usage." No neocloud publishes a 1–3 year Blackwell $/GPU-hr — all are "contact sales."'},
- {id:'s5', label:'Fully loaded senior infra engineer — ~$370K/yr',
+  q:'Nebius: "$7.85" B300 HGX, "$7.15" B200, "$4.50" H200; "Pay up to 35% less than on-demand rates by reserving large-scale clusters for multiple months." CoreWeave: "up to 60% discounts over our On-Demand prices for committed usage." No neocloud publishes a 1-3 year Blackwell $/GPU-hr - all are "contact sales", so committed presets here use AWS Savings Plan figures and vendors stated discount ceilings as proxies.'},
+ {id:'s5', label:'Fully loaded senior infra engineer - ~$370K/yr',
   url:'https://www.levels.fyi/2025/',
-  q:'levels.fyi 2025: Senior Engineer US median total comp "$312K"; ML Engineer median "$270,000". BLS ECEC: "benefit costs averaged $13.79 per hour worked and accounted for the remaining 29.9 percent." $312K TC plus employer taxes and benefits ≈ $355–375K; this page defaults to $370K.'},
- {id:'s6', label:'Artificial Analysis "Output Speed" is PER REQUEST, not aggregate — the error at the root of most of these calculations',
+  q:'levels.fyi 2025: Senior Engineer US median total comp "$312K"; ML Engineer median "$270,000". BLS ECEC: "benefit costs averaged $13.79 per hour worked and accounted for the remaining 29.9 percent." $312K TC plus employer taxes and benefits is roughly $355-375K.'},
+ {id:'s6', label:'Artificial Analysis "Output Speed" is PER REQUEST, not aggregate - the error at the root of most of these calculations',
   url:'https://artificialanalysis.ai/methodology/performance-benchmarking',
-  q:'"Output Speed: The average number of tokens received per second, after the first token is received." Their separate hardware benchmark defines the other metric explicitly: "The average aggregate output tokens per second across all concurrent requests" — a different product, different number.'},
- {id:'s7', label:'Aggregate throughput — GLM-5.2 NVFP4 on 24×B300: 17,647 output tok/s at 8K context, 219 at 256K',
+  q:'"Output Speed: The average number of tokens received per second, after the first token is received." Their separate hardware benchmark defines the other metric explicitly: "The average aggregate output tokens per second across all concurrent requests" - a different product, a different number. NVIDIA brackets the gap on identical hardware: "over 250 tokens per second per user" at concurrency 1 versus "over 30,000 tokens per second on a single NVIDIA DGX system with eight NVIDIA Blackwell GPUs" at max concurrency.'},
+ {id:'s7', label:'The context curve and its benchmark configuration - GLM-5.2-NVFP4 on 24x B300, five published points',
   url:'https://vllm.ai/blog/2026-07-23-glm-5.2-nvfp4-b300-pd',
-  q:'vLLM prefill/decode-disaggregated run (4P1D), ~700 concurrent requests at 8K input, mean TPOT 19.21 ms. Per GPU that is 735 output tok/s at 8K. The −1.27 context exponent in this page is fitted from exactly these two points. Cross-checks: NVIDIA reports "over 30,000 tokens per second on a single NVIDIA DGX system with eight NVIDIA Blackwell GPUs" for DeepSeek R1 FP4 at max concurrency versus "over 250 tokens per second per user" at concurrency 1 — a ~120× aggregate-to-single-stream ratio.'},
- {id:'s8', label:'GLM 5.2 list pricing — $1.40 input / $4.40 output / $0.26 cache-read per M tokens',
+  q:'Topology "4 Prefill (TP1 DP4 EP, 4 GPUs each = 16) + 1 Decode (TP1 DP8 EP = 8)", KV transfer NIXL. SLA: "mean TTFT <= 2.5 s and mean TPOT <= 20 ms". Concurrency: "roughly 700 concurrent requests at 8K, 300 at 16K, and 25 at 256K" and "we did not fix one. Load is applied as a request rate, and concurrency is whatever that rate produces under the SLA." ISL 8192 / OSL 1000 (confirmed arithmetically: 162,207 x 1000/9192 = 17,647.6). Chart subtitle: "162,207 tok/s peak total, 57,660 tok/s still at 256K, 16.6-19.2 ms mean TPOT throughout". CRITICALLY: "There were no prefix-cache hits, so the TTFT figures represent worst-case, compute-only latency." Mechanism: "Because prefill cost grows with context length, concurrency settles lower as input length rises." Only the 8K and 256K output figures are printed labels; 16K/32K/64K are digitized from the chart and 32K/64K carry a ~16% bracket because the total-throughput and output-throughput panels disagree there.'},
+ {id:'s8', label:'GLM 5.2 list pricing - $1.40 input / $4.40 output / $0.26 cache-read per M tokens',
   url:'https://docs.z.ai/guides/overview/pricing',
-  q:'Z.ai first-party: "GLM-5.2 | Input $1.4 | Cached Input $0.26 | Output $4.4". Matched by Together, Novita, Baseten, Fireworks and Cloudflare. Fireworks and Baseten price cache-read lower at $0.14 (docs.fireworks.ai/serverless/pricing: "GLM 5.2 … $1.40 / $0.14 / $4.40"). Cheapest non-promo route: DeepInfra $0.93 / $3.00 / $0.18.'},
- {id:'s9', label:'AWS Bedrock — GLM 5 at $1.00 / $3.20; GLM 5.2 is NOT offered',
+  q:'Z.ai first-party: "GLM-5.2 | Input $1.4 | Cached Input $0.26 | Output $4.4". Matched by Together and Novita. Fireworks and Baseten price cache-read lower at $0.14. Cheapest non-promo route: DeepInfra at $0.75 / $2.40 / $0.14.'},
+ {id:'s9', label:'AWS Bedrock - GLM 5 at $1.00 / $3.20; GLM 5.2 is NOT offered',
   url:'https://aws.amazon.com/bedrock/pricing/',
-  q:'Bedrock lists "GLM 5: $1.00 input / $3.20 output per 1M tokens" and GLM 4.7 at $0.60/$2.20. There is no GLM 5.2 row and no cache-read column for any Z.ai model on Bedrock. A $3.20 output price quoted for &quot;GLM 5.2 on Bedrock&quot; is really GLM 5.'},
- {id:'s10', label:'Cache-read pricing convention — 10–25% of input price',
+  q:'Bedrock lists "GLM 5: $1.00 input / $3.20 output per 1M tokens" and GLM 4.7 at $0.60/$2.20. There is no GLM 5.2 row and no cache-read column for any Z.ai model on Bedrock.'},
+ {id:'s10', label:'Cache-read pricing convention - 10-25% of input price',
   url:'https://openrouter.ai/docs/features/prompt-caching',
-  q:'Anthropic "0.1x input price"; Google "0.25x"; Moonshot "0.25x"; Z.AI "approximately 0.2x". Anthropic\'s own docs: "Cache read tokens are 0.1 times the base input tokens price." Outlier: DeepSeek-V4-Pro first-party bills cache hits at $0.003625 vs $0.435 input — a ~120× discount.'},
- {id:'s11', label:'Agentic input:output ratio — 53.9× to 559.8×',
+  q:'Anthropic "0.1x input price"; Google "0.25x"; Moonshot "0.25x"; Z.AI "approximately 0.2x". Anthropic own docs: "Cache read tokens are 0.1 times the base input tokens price."'},
+ {id:'s11', label:'Agentic input:output ratio - 53.9x to 559.8x',
   url:'https://arxiv.org/html/2605.26297v1',
-  q:'"the mean input-to-output ratio ranges from 53.9× to 559.8×"; theoretical cache-hit ratio "ranging from 87.9–99.3%"; and "decode dominates 91.0–98.6% of LLM time" while "prefill contributes only 1.4–9.0%".'},
- {id:'s12', label:'Coding-agent workload shape — 84K input tokens/call, 1,549 calls/month, 86% cache hit',
+  q:'"the mean input-to-output ratio ranges from 53.9x to 559.8x"; theoretical cache-hit ratio "ranging from 87.9-99.3%"; and "decode dominates 91.0-98.6% of LLM time" while "prefill contributes only 1.4-9.0%".'},
+ {id:'s12', label:'Coding-agent workload shape - 84K input tokens/call, 1,549 calls/month, 86% cache hit',
   url:'https://www.requesty.ai/coding-agent-economy',
-  q:'"Average input tokens per call rose from approximately 50,000 (May 2025) to 84,000 (April 2026)"; "Platform-wide cache hit rates rose from 52% to 86%, making input tokens ~7x cheaper than list price"; "Claude Code users averaged 1,549 API calls per month by April 2026"; per-agent hit rates: Claude Code 92%, Aider 84%, Cline 61%.'},
- {id:'s13', label:'Real-world GPU utilization — 5% enterprise average, 60–70% on tuned dedicated stacks',
+  q:'"Average input tokens per call rose from approximately 50,000 (May 2025) to 84,000 (April 2026)"; "Platform-wide cache hit rates rose from 52% to 86%"; "Claude Code users averaged 1,549 API calls per month by April 2026"; per-agent hit rates: Claude Code 92%, Aider 84%, Cline 61%.'},
+ {id:'s13', label:'Real-world GPU utilization - 5% enterprise average, 60-70% on tuned dedicated stacks',
   url:'https://www.digitalocean.com/community/tutorials/llm-inference-cost',
-  q:'"sustained utilization ranging from under 5% on un-optimized mixed fleets … to 60-70% on tuned dedicated inference stacks"; "At batch size 1, GPU SM utilization falls below 5%"; and a "44x cost-per-token difference between batch-1 operation ($20.32/1M) and saturated operation ($0.46/1M)" on a single H200.'},
- {id:'s14', label:'The Coinbase precedent — and its three levers',
+  q:'"sustained utilization ranging from under 5% on un-optimized mixed fleets to 60-70% on tuned dedicated inference stacks"; "At batch size 1, GPU SM utilization falls below 5%"; and a "44x cost-per-token difference between batch-1 operation ($20.32/1M) and saturated operation ($0.46/1M)" on a single H200.'},
+ {id:'s14', label:'The Coinbase precedent - and its three levers',
   url:'https://www.techtimes.com/articles/319248/20260628/coinbase-cuts-ai-spend-50-chinese-models-legal-risk-its-ceo-didnt-lead.htm',
-  q:'The 50% saving came from cheaper model defaults (GLM 5.2, Kimi K2.7 Code), intelligent per-prompt routing, and caching — "increased cache hit rates from 5% to 60%". Coinbase self-hosts for data-routing reasons, not cost. Caveats: "the U.S. Commerce Department sanctioned Zhipu AI in January 2025" and "Congress opened investigations into both firms in May 2026."'},
- {id:'s15', label:'Provider gross margin — ~50%, targeting 60%',
+  q:'The 50% saving came from cheaper model defaults, intelligent per-prompt routing, and caching - "increased cache hit rates from 5% to 60%". Coinbase self-hosts for data-routing reasons, not cost. Caveats: "the U.S. Commerce Department sanctioned Zhipu AI in January 2025" and "Congress opened investigations into both firms in May 2026."'},
+ {id:'s15', label:'Provider gross margin - ~50%, targeting 60%',
   url:'https://sacra.com/c/fireworks-ai/',
-  q:'"Gross margin sits at roughly 50%, below the 70%+ typical for SaaS due to GPU infrastructure costs. The company targets 60% margins." Fireworks reached ~$800M annualized revenue by May 2026 (from $305M at end-2025) and monetizes per-token serverless, per-training-token fine-tuning, per-GPU-hour RFT, and per-GPU-second dedicated deployments.'},
- {id:'s16', label:'Fireworks dedicated deployment $/GPU-hour — H100 & H200 $7.00, B200 $10.00, B300 $12.00',
+  q:'"Gross margin sits at roughly 50%, below the 70%+ typical for SaaS due to GPU infrastructure costs. The company targets 60% margins."'},
+ {id:'s16', label:'Fireworks dedicated deployment $/GPU-hour - H100 & H200 $7.00, B200 $10.00, B300 $12.00',
   url:'https://fireworks.ai/pricing',
-  q:'"H100 80 GB GPU $7.00; H200 141 GB GPU $7.00; B200 180 GB GPU $10.00; B300 288 GB GPU $12.00." Useful as the "rent a dedicated box from the provider" middle path — and as the mark-up they charge over the ~$6.69–7.85/GPU-hr they pay.'},
+  q:'"H100 80 GB GPU $7.00; H200 141 GB GPU $7.00; B200 180 GB GPU $10.00; B300 288 GB GPU $12.00." The rent-a-dedicated-box middle path - and the mark-up over the ~$6.69-7.85/GPU-hr they pay.'},
+ {id:'s17', label:'Cache-WRITE pricing - open-weight providers charge nothing; it is a frontier-lab convention',
+  url:'https://artificialanalysis.ai/models/caching',
+  q:'"Fireworks, DeepInfra, Together.ai, Baseten, Novita, Groq, Kimi, FriendliAI: All show \'-\' for cache write pricing." Z.ai first-party lists "Cached Input Storage: Limited-time Free" with no write line item. Moonshot kimi-k3 bills only cache-hit ($0.30) vs cache-miss ($3.00) input. By contrast Anthropic: "5-minute cache write tokens are 1.25 times the base input tokens price; 1-hour cache write tokens are 2 times the base input tokens price", and OpenAI has added a literal "Cache writes" column at 1.25x for the gpt-5.6 family only. Exceptions among open-weight vendors: Alibaba Cloud (125% for explicit caching) and MiniMax ($0.38 write vs $0.30 input).'},
 ];
 
-/* ---------------- PRESETS ---------------- */
 const PRICE_PRESETS = {
-  'GLM 5.2 — list price (Z.ai, Together, Novita)': {pin:1.40, pout:4.40, pcache:0.26},
-  'GLM 5.2 — Fireworks (cheapest cache-read)':     {pin:1.40, pout:4.40, pcache:0.14},
-  'GLM 5.2 — DeepInfra standard (cheapest list)':  {pin:0.93, pout:3.00, pcache:0.18},
-  'GLM 5 — AWS Bedrock (older, cheaper listing)':    {pin:1.00, pout:3.20, pcache:1.00},
-  'Kimi K2.7 Code — Moonshot first-party':         {pin:0.95, pout:4.00, pcache:0.19},
-  'DeepSeek V4 Pro — first-party':                 {pin:0.435,pout:0.87, pcache:0.003625},
-  'Claude Opus 4.8 — frontier reference':          {pin:5.00, pout:25.00,pcache:0.50},
-  'GPT-5.5 — frontier reference':                  {pin:5.00, pout:30.00,pcache:0.50},
+  'GLM 5.2 - list price (Z.ai, Together, Novita)': {pin:1.40, pout:4.40, pcache:0.26},
+  'GLM 5.2 - Fireworks / Baseten (cheapest cache-read)': {pin:1.40, pout:4.40, pcache:0.14},
+  'GLM 5.2 - DeepInfra (cheapest list)':          {pin:0.75, pout:2.40, pcache:0.14},
+  'GLM 5 - AWS Bedrock (older, cheaper listing)': {pin:1.00, pout:3.20, pcache:1.00},
+  'Kimi K3 - Moonshot first-party':               {pin:3.00, pout:15.00,pcache:0.30},
+  'Claude Opus 5 - frontier reference':           {pin:5.00, pout:25.00,pcache:0.50},
+  'GPT-5.6 - frontier reference':                 {pin:5.00, pout:30.00,pcache:0.50},
 };
 const HW_PRESETS = {
-  'AWS p6-b300 (8×B300) — 3-yr Savings Plan':  {gpu:6.694, tps:735},
-  'AWS p6-b300 (8×B300) — on-demand':          {gpu:17.802,tps:735},
-  'AWS p6-b200 (8×B200) — 3-yr Savings Plan':  {gpu:5.355, tps:629},
-  'Nebius B300 — on-demand':                   {gpu:7.85,  tps:735},
-  'Nebius B300 — committed (−35%)':            {gpu:5.10,  tps:735},
-  'CoreWeave B200 — on-demand':                {gpu:8.60,  tps:629},
-  'AWS p5en (8×H200) — 3-yr Savings Plan':     {gpu:2.975, tps:247},
-  'AWS p5en (8×H200) — spot (not a prod basis)':{gpu:2.349,tps:247},
-  'Fireworks dedicated B300 (rent, don\'t own)':{gpu:12.00, tps:735},
+  'AWS p6-b300 (8x B300) - 3-yr Savings Plan':      {gpu:6.694, tps:735},
+  'AWS p6-b300 (8x B300) - on-demand':              {gpu:17.802,tps:735},
+  'AWS p6-b200 (8x B200) - 3-yr Savings Plan':      {gpu:5.355, tps:629},
+  'Nebius B300 - on-demand':                        {gpu:7.85,  tps:735},
+  'Nebius B300 - committed (-35%)':                 {gpu:5.10,  tps:735},
+  'CoreWeave B200 - on-demand':                     {gpu:8.60,  tps:629},
+  'Hypothetical cheap neocloud / colo':             {gpu:3.00,  tps:735},
+  'AWS p5en (8x H200) - 3-yr Savings Plan':         {gpu:2.975, tps:247},
+  'AWS p5en (8x H200) - spot (not a prod basis)':   {gpu:2.349, tps:247},
+  'Fireworks dedicated B300 (rent, do not own)':    {gpu:12.00, tps:735},
 };
 const SCENARIOS = {
-  'Coding agents (200 eng)': {eng:200, calls:1550, isl:84000, io:100, cache:90, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:27, fte:2},
-  'Coding agents (2,000 eng)':{eng:2000,calls:1550, isl:84000, io:100, cache:90, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:40, fte:4},
-  'Offline batch at scale (build wins)': {eng:4000, calls:6000, isl:4000, io:8, cache:20, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:85, fte:2},
-  'Interactive chat assistant': {eng:1500, calls:600, isl:8000, io:5, cache:40, price:'GLM 5.2 — list price (Z.ai, Together, Novita)', hw:'AWS p6-b300 (8×B300) — 3-yr Savings Plan', util:27, fte:2},
-  'The napkin calculation itself': {eng:200, calls:1550, isl:8000, io:3, cache:0, price:'GLM 5 — AWS Bedrock (older, cheaper listing)', hw:'AWS p5en (8×H200) — spot (not a prod basis)', util:100, fte:0},
+  'Coding agents (200 users)': {eng:200,calls:1550,isl:84000,io:100,cache:90,th:195,pf:250,price:'GLM 5.2 - list price (Z.ai, Together, Novita)',hw:'AWS p6-b300 (8x B300) - 3-yr Savings Plan',fte:2,sz:0,n1:true},
+  'Coding agents (2,000 users)':{eng:2000,calls:1550,isl:84000,io:100,cache:90,th:195,pf:250,price:'GLM 5.2 - list price (Z.ai, Together, Novita)',hw:'AWS p6-b300 (8x B300) - 3-yr Savings Plan',fte:4,sz:0,n1:true},
+  'Offline batch at scale (build wins)':{eng:4000,calls:6000,isl:4000,io:8,cache:20,th:730,pf:100,price:'GLM 5.2 - list price (Z.ai, Together, Novita)',hw:'AWS p6-b300 (8x B300) - 3-yr Savings Plan',fte:2,sz:0,n1:false},
+  'Interactive chat, scale-to-zero':{eng:1500,calls:600,isl:8000,io:5,cache:40,th:195,pf:200,price:'GLM 5.2 - list price (Z.ai, Together, Novita)',hw:'AWS p6-b300 (8x B300) - on-demand',fte:2,sz:1,n1:true},
+  'The napkin calculation itself':{eng:200,calls:1550,isl:8000,io:3,cache:0,th:730,pf:100,price:'GLM 5 - AWS Bedrock (older, cheaper listing)',hw:'AWS p5en (8x H200) - spot (not a prod basis)',fte:0,sz:0,n1:false},
 };
 
-const FTE_COST = 370000;
-const HOURS_MO = 730;
-const CTX_EXP  = Math.log(17647/219) / Math.log(256/8); // 1.2664
-
-/* ---------------- STATE ---------------- */
-const S = {eng:200, calls:1550, isl:84000, io:100, cache:90,
-           pin:1.40, pout:4.40, pcache:0.26,
-           gpu:6.694, tps:735, util:27, fte:2};
-
-/* ---------------- MODEL ---------------- */
-function nodeTps(tps8k, ctx){ return tps8k * 8 * Math.pow(ctx/8192, -CTX_EXP); }
-
-function compute(engineers){
-  const inTok  = engineers * S.calls * S.isl;
-  const outTok = inTok / S.io;
-  const h = S.cache/100;
-
-  const cOut   = outTok * S.pout / 1e6;
-  const cInUnc = inTok * (1-h) * S.pin / 1e6;
-  const cInCac = inTok * h * S.pcache / 1e6;
-  const buy = cOut + cInUnc + cInCac;
-
-  const tpsNode = nodeTps(S.tps, S.isl);
-  const avgTps  = outTok / (HOURS_MO*3600);
-  const peakTps = avgTps / (S.util/100);
-  const nodes   = outTok > 0 ? Math.max(1, Math.ceil(peakTps / tpsNode)) : 0;
-  const gpuCost = nodes * 8 * S.gpu * HOURS_MO;
-  const people  = S.fte * FTE_COST / 12;
-  const build   = gpuCost + people;
-
-  return {inTok,outTok,cOut,cInUnc,cInCac,buy,tpsNode,avgTps,peakTps,nodes,gpuCost,people,build};
+const FTE_COST=370000, H=730;
+// Five published points: input context -> aggregate output tok/s on 24 B300 GPUs
+const CURVE=[[8192,17647],[16384,8400],[32768,4250],[65536,2030],[262144,219]];
+const CX=CURVE.map(p=>Math.log(p[0])), CY=CURVE.map(p=>Math.log(p[1]));
+function curveAt(ctx){
+  const x=Math.log(Math.max(ctx,1));
+  let i=0;
+  if(x>=CX[CX.length-1]) i=CX.length-2;
+  else { for(let j=0;j<CX.length-1;j++) if(CX[j]<=x) i=j; }
+  const sl=(CY[i+1]-CY[i])/(CX[i+1]-CX[i]);
+  return Math.exp(CY[i]+sl*(x-CX[i]));
 }
+function nodeTps(perGpu8k,ctx){ return curveAt(ctx)/24*8*(perGpu8k/(17647/24)); }
 
-/** Break-even team size: smallest N where build <= buy, scanning geometrically to 500K. */
-const BE_CAP = 500000;
+const S={eng:200,calls:1550,isl:84000,io:100,cache:90,th:195,pf:2.5,
+         pin:1.40,pout:4.40,pcache:0.26,gpu:6.694,tps:735,fte:2,sz:0,n1:true};
+
+function marginalBuy(){ return S.pout + S.io*((1-S.cache/100)*S.pin + (S.cache/100)*S.pcache); }
+function marginalBuild(){
+  const t=nodeTps(S.tps,S.isl), billed=S.sz?S.th:H;
+  return 1e6*8*S.gpu*billed*S.pf/(S.th*3600*t);
+}
+function compute(users){
+  const inTok=users*S.calls*S.isl, outTok=inTok/S.io, h=S.cache/100;
+  const cOut=outTok*S.pout/1e6, cInUnc=inTok*(1-h)*S.pin/1e6, cInCac=inTok*h*S.pcache/1e6;
+  const buy=cOut+cInUnc+cInCac;
+  const tpsNode=nodeTps(S.tps,S.isl);
+  const avgTps=outTok/(S.th*3600), peakTps=avgTps*S.pf;
+  let nodes = outTok>0 ? Math.max(1,Math.ceil(peakTps/tpsNode)) : 0;
+  if(S.n1 && nodes>0) nodes+=1;
+  const billed=S.sz?S.th:H;
+  const gpuCost=nodes*8*S.gpu*billed, people=S.fte*FTE_COST/12, build=gpuCost+people;
+  const effUtil = nodes ? (outTok/(H*3600))/(nodes*tpsNode) : 0;
+  return {inTok,outTok,cOut,cInUnc,cInCac,buy,tpsNode,avgTps,peakTps,nodes,gpuCost,people,build,effUtil,billed};
+}
+const BE_CAP=500000;
 function breakEven(){
-  for(let n=1; n<=BE_CAP; n = Math.ceil(n*1.05)+1){
-    const r = compute(n);
-    if(r.build <= r.buy) return n;
-  }
+  if(marginalBuild()>=marginalBuy()) return null;
+  for(let n=1;n<=BE_CAP;n=Math.ceil(n*1.05)+1){ const r=compute(n); if(r.build<=r.buy) return n; }
   return null;
 }
 
-/* ---------------- FORMAT ---------------- */
-const fmtM = v => v>=1e9 ? '$'+(v/1e9).toFixed(2)+'B'
-               : v>=1e6 ? '$'+(v/1e6).toFixed(2)+'M'
-               : v>=1e3 ? '$'+(v/1e3).toFixed(1)+'K'
-               : '$'+v.toFixed(0);
-const fmtT = v => v>=1e12? (v/1e12).toFixed(2)+'T'
-               : v>=1e9 ? (v/1e9).toFixed(2)+'B'
-               : v>=1e6 ? (v/1e6).toFixed(0)+'M'
-               : v>=1e3 ? (v/1e3).toFixed(0)+'K' : Math.round(v).toString();
-const fmtN = v => Math.round(v).toLocaleString('en-US');
+const fmtM=v=>v>=1e9?'$'+(v/1e9).toFixed(2)+'B':v>=1e6?'$'+(v/1e6).toFixed(2)+'M':v>=1e3?'$'+(v/1e3).toFixed(1)+'K':'$'+v.toFixed(0);
+const fmtT=v=>v>=1e12?(v/1e12).toFixed(2)+'T':v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(0)+'M':v>=1e3?(v/1e3).toFixed(0)+'K':Math.round(v).toString();
+const fmtN=v=>Math.round(v).toLocaleString('en-US');
 
-/* ---------------- BUILD UI ---------------- */
+/* ---------------- UI ---------------- */
 function initUI(){
-  // sources
-  document.getElementById('srcList').innerHTML = SOURCES.map(s =>
-    `<li id="${s.id}"><b>${s.label}</b><br><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a><br><q>${s.q}</q></li>`
-  ).join('');
-
-  // presets
+  document.getElementById('srcList').innerHTML = SOURCES.map(s=>
+    `<li id="${s.id}"><b>${s.label}</b><br><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a><br><q>${s.q}</q></li>`).join('');
   document.getElementById('presets').innerHTML = Object.keys(SCENARIOS).map((k,i)=>
     `<button class="preset${i===0?' active':''}" data-s="${k}">${k}</button>`).join('');
   document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>{
     document.querySelectorAll('.preset').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active');
-    applyScenario(SCENARIOS[b.dataset.s]);
+    b.classList.add('active'); applyScenario(SCENARIOS[b.dataset.s]);
   }));
-
-  const pp = document.getElementById('pricePreset');
-  pp.innerHTML = Object.keys(PRICE_PRESETS).map(k=>`<option>${k}</option>`).join('') + '<option>Custom</option>';
-  pp.addEventListener('change',()=>{
-    const p = PRICE_PRESETS[pp.value]; if(!p) return;
-    S.pin=p.pin; S.pout=p.pout; S.pcache=p.pcache; syncSliders(); render();
-  });
-
-  const hp = document.getElementById('hwPreset');
-  hp.innerHTML = Object.keys(HW_PRESETS).map(k=>`<option>${k}</option>`).join('') + '<option>Custom</option>';
-  hp.addEventListener('change',()=>{
-    const p = HW_PRESETS[hp.value]; if(!p) return;
-    S.gpu=p.gpu; S.tps=p.tps; syncSliders(); render();
-  });
-
-  // sliders  (id, state key, scale divisor)
+  const pp=document.getElementById('pricePreset');
+  pp.innerHTML=Object.keys(PRICE_PRESETS).map(k=>`<option>${k}</option>`).join('')+'<option>Custom</option>';
+  pp.addEventListener('change',()=>{const p=PRICE_PRESETS[pp.value]; if(!p)return;
+    S.pin=p.pin;S.pout=p.pout;S.pcache=p.pcache;syncSliders();render();});
+  const hp=document.getElementById('hwPreset');
+  hp.innerHTML=Object.keys(HW_PRESETS).map(k=>`<option>${k}</option>`).join('')+'<option>Custom</option>';
+  hp.addEventListener('change',()=>{const p=HW_PRESETS[hp.value]; if(!p)return;
+    S.gpu=p.gpu;S.tps=p.tps;syncSliders();render();});
+  document.getElementById('billing').addEventListener('change',e=>{S.sz=+e.target.value;render();});
+  document.getElementById('tglN1').addEventListener('click',()=>{S.n1=!S.n1;syncToggles();render();});
   [['eng','eng',1],['calls','calls',1],['isl','isl',1],['io','io',1],['cache','cache',1],
-   ['pin','pin',100],['pout','pout',100],['pcache','pcache',100],
-   ['gpu','gpu',100],['tps','tps',1],['util','util',1],['fte','fte',1]
-  ].forEach(([id,key,div])=>{
-    const el = document.getElementById(id);
-    el.addEventListener('input',()=>{
-      S[key] = (+el.value)/div;
+   ['th','th',1],['pf','pf',100],['pin','pin',100],['pout','pout',100],['pcache','pcache',100],
+   ['gpu','gpu',100],['tps','tps',1],['fte','fte',1]].forEach(([id,key,div])=>{
+    const el=document.getElementById(id);
+    el.addEventListener('input',()=>{ S[key]=(+el.value)/div;
       if(['pin','pout','pcache'].includes(key)) document.getElementById('pricePreset').value='Custom';
       if(['gpu','tps'].includes(key)) document.getElementById('hwPreset').value='Custom';
-      syncLabels(); render();
-    });
+      syncLabels(); render(); });
   });
-
   document.getElementById('themeBtn').addEventListener('click',()=>{
-    const dark = document.documentElement.getAttribute('data-theme')==='dark';
-    document.documentElement.setAttribute('data-theme', dark?'light':'dark');
-    document.getElementById('themeBtn').textContent = dark?'Dark mode':'Light mode';
+    const dark=document.documentElement.getAttribute('data-theme')==='dark';
+    document.documentElement.setAttribute('data-theme',dark?'light':'dark');
+    document.getElementById('themeBtn').textContent=dark?'Dark mode':'Light mode';
     render();
   });
-
-  applyScenario(SCENARIOS['Coding agents (200 eng)']);
+  applyScenario(SCENARIOS['Coding agents (200 users)']);
 }
-
 function applyScenario(sc){
-  S.eng=sc.eng; S.calls=sc.calls; S.isl=sc.isl; S.io=sc.io; S.cache=sc.cache;
-  S.util=sc.util; S.fte=sc.fte;
-  const p = PRICE_PRESETS[sc.price]; S.pin=p.pin; S.pout=p.pout; S.pcache=p.pcache;
-  const h = HW_PRESETS[sc.hw];      S.gpu=h.gpu; S.tps=h.tps;
-  document.getElementById('pricePreset').value = sc.price;
-  document.getElementById('hwPreset').value    = sc.hw;
-  syncSliders(); render();
+  S.eng=sc.eng;S.calls=sc.calls;S.isl=sc.isl;S.io=sc.io;S.cache=sc.cache;
+  S.th=sc.th;S.pf=sc.pf/100;S.fte=sc.fte;S.sz=sc.sz;S.n1=sc.n1;
+  const p=PRICE_PRESETS[sc.price]; S.pin=p.pin;S.pout=p.pout;S.pcache=p.pcache;
+  const h=HW_PRESETS[sc.hw]; S.gpu=h.gpu;S.tps=h.tps;
+  document.getElementById('pricePreset').value=sc.price;
+  document.getElementById('hwPreset').value=sc.hw;
+  document.getElementById('billing').value=String(sc.sz);
+  syncSliders(); syncToggles(); render();
 }
-
+function syncToggles(){ document.getElementById('tglN1').classList.toggle('on',S.n1); }
 function syncSliders(){
-  document.getElementById('eng').value=S.eng;
-  document.getElementById('calls').value=S.calls;
-  document.getElementById('isl').value=S.isl;
-  document.getElementById('io').value=S.io;
-  document.getElementById('cache').value=S.cache;
-  document.getElementById('pin').value=Math.round(S.pin*100);
-  document.getElementById('pout').value=Math.round(S.pout*100);
-  document.getElementById('pcache').value=Math.round(S.pcache*100);
-  document.getElementById('gpu').value=Math.round(S.gpu*100);
-  document.getElementById('tps').value=S.tps;
-  document.getElementById('util').value=S.util;
-  document.getElementById('fte').value=S.fte;
+  const v=(id,x)=>document.getElementById(id).value=x;
+  v('eng',S.eng);v('calls',S.calls);v('isl',S.isl);v('io',S.io);v('cache',S.cache);
+  v('th',S.th);v('pf',Math.round(S.pf*100));
+  v('pin',Math.round(S.pin*100));v('pout',Math.round(S.pout*100));v('pcache',Math.round(S.pcache*100));
+  v('gpu',Math.round(S.gpu*100));v('tps',S.tps);v('fte',S.fte);
   syncLabels();
 }
-
 function syncLabels(){
-  const set=(id,v)=>document.getElementById(id).textContent=v;
-  set('v_eng', fmtN(S.eng));
-  set('v_calls', fmtN(S.calls));
-  set('v_isl', fmtT(S.isl)+' tok');
-  set('v_io', S.io+' : 1');
-  set('v_cache', S.cache+'%');
-  set('v_pin', '$'+S.pin.toFixed(2));
-  set('v_pout','$'+S.pout.toFixed(2));
-  set('v_pcache','$'+S.pcache.toFixed(3).replace(/0+$/,'').replace(/\.$/,'.0'));
-  set('v_gpu', '$'+S.gpu.toFixed(2));
-  set('v_tps', fmtN(S.tps));
-  set('v_util', S.util+'%');
-  set('v_fte', S.fte.toFixed(1));
-  document.getElementById('fteCostLabel').textContent = Math.round(FTE_COST/1000);
-  document.getElementById('fteMonthly').textContent = fmtM(S.fte*FTE_COST/12);
+  const set=(id,x)=>document.getElementById(id).textContent=x;
+  set('v_eng',fmtN(S.eng)); set('v_calls',fmtN(S.calls)); set('v_isl',fmtT(S.isl)+' tok');
+  set('v_io',S.io+' : 1'); set('v_cache',S.cache+'%');
+  set('v_th',fmtN(S.th)+' h'); set('v_pf',S.pf.toFixed(2)+'x');
+  set('v_pin','$'+S.pin.toFixed(2)); set('v_pout','$'+S.pout.toFixed(2));
+  set('v_pcache','$'+S.pcache.toFixed(2)); set('v_gpu','$'+S.gpu.toFixed(2));
+  set('v_tps',fmtN(S.tps)); set('v_fte',S.fte.toFixed(1));
+  document.getElementById('fteMonthly').textContent=fmtM(S.fte*FTE_COST/12);
+}
+
+/* ---------------- SENSITIVITY ---------------- */
+function levers(){
+  const L=[];
+  const snap=()=>Object.assign({},S);
+  const test=(label,from,to,mut)=>{
+    const o=snap(); mut(); const r=compute(S.eng); Object.assign(S,o);
+    L.push({label,from,to,build:r.build,buy:r.buy,ratio:r.build/r.buy});
+  };
+  test('Context length',fmtT(S.isl),'8K tokens (same token volume)',()=>{S.calls=S.calls*S.isl/8192; S.isl=8192;});
+  test('Traffic hours','—'+fmtN(S.th)+' h/mo','730 h/mo (always-on queue)',()=>{S.th=730;});
+  test('Peak : average',S.pf.toFixed(2)+'x','1.00x (a queue you control)',()=>{S.pf=1;});
+  test('GPU price','$'+S.gpu.toFixed(2)+'/GPU-hr','$3.00/GPU-hr (cheap neocloud)',()=>{S.gpu=3.00;});
+  test('Billing',S.sz?'scale to zero':'committed 24/7',S.sz?'committed 24/7 (0.38x rate)':'scale to zero (2.66x rate)',
+       ()=>{ S.gpu = S.sz ? S.gpu/2.66 : S.gpu*2.66; S.sz=S.sz?0:1; });
+  test('Cache hit rate',S.cache+'%','20% (buy gets pricier)',()=>{S.cache=20;});
+  test('Input : output',S.io+' : 1','400 : 1 (same output volume)',()=>{S.calls=S.calls*400/S.io; S.io=400;});
+  test('Redundancy',S.n1?'N+1 on':'N+1 off','N+1 off',()=>{S.n1=false;});
+  test('Headcount',S.fte.toFixed(1)+' FTE','0 FTE (not realistic)',()=>{S.fte=0;});
+  L.forEach(x=>x.label2=x.label);
+  return L.sort((a,b)=>a.ratio-b.ratio);
+}
+function drawTornado(){
+  const svg=document.getElementById('tornado'), W=900,H2=330,m={t:14,r:120,b:34,l:196};
+  const cs=getComputedStyle(document.documentElement), C=k=>cs.getPropertyValue(k).trim();
+  const L=levers(), base=compute(S.eng); const baseRatio=base.build/base.buy;
+  const all=L.map(x=>x.ratio).concat([baseRatio,1]);
+  const lo=Math.min(...all)/1.5, hi=Math.max(...all)*1.5;
+  const iw=W-m.l-m.r, ih=H2-m.t-m.b;
+  const X=v=>m.l+iw*(Math.log10(Math.max(v,lo))-Math.log10(lo))/(Math.log10(hi)-Math.log10(lo));
+  const rowH=ih/L.length, bh=Math.min(22,rowH-8);
+  let g='';
+  [0.1,0.25,0.5,1,2,5,10,25,50].forEach(v=>{ if(v<lo||v>hi) return; const x=X(v);
+    g+=`<line x1="${x}" y1="${m.t}" x2="${x}" y2="${m.t+ih}" stroke="${C('--grid')}" stroke-width="1"/>`;
+    if(v!==1) g+=`<text x="${x}" y="${m.t+ih+18}" text-anchor="middle" font-size="11" fill="${C('--muted')}">${v}x</text>`; });
+  const x1=X(1);
+  g+=`<line x1="${x1}" y1="${m.t-4}" x2="${x1}" y2="${m.t+ih+4}" stroke="${C('--text-secondary')}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  g+=`<text x="${x1}" y="${m.t+ih+18}" text-anchor="middle" font-size="11" font-weight="700" fill="${C('--text-primary')}">parity</text>`;
+  L.forEach((d,i)=>{
+    const y=m.t+i*rowH+(rowH-bh)/2, wins=d.ratio<1, col=wins?C('--series-1'):C('--series-2');
+    const xa=Math.min(X(d.ratio),x1), xb=Math.max(X(d.ratio),x1), w=Math.max(3,xb-xa);
+    const r=Math.min(4,w/2), left=X(d.ratio)<x1;
+    g+= left
+      ? `<path d="M${xa+r},${y} h${w-r} v${bh} h-${w-r} a${r},${r} 0 0 1 -${r},-${r} v-${bh-2*r} a${r},${r} 0 0 1 ${r},-${r} z" fill="${col}"/>`
+      : `<path d="M${xa},${y} h${w-r} a${r},${r} 0 0 1 ${r},${r} v${bh-2*r} a${r},${r} 0 0 1 -${r},${r} h-${w-r} z" fill="${col}"/>`;
+    g+=`<text x="${m.l-10}" y="${y+bh/2+4}" text-anchor="end" font-size="11.5" fill="${C('--text-primary')}">${d.label}</text>`;
+    g+=`<text x="${(left?xa-8:xb+8)}" y="${y+bh/2+4}" text-anchor="${left?'end':'start'}" font-size="11" font-weight="600" fill="${C('--text-secondary')}">${d.ratio<1?(1/d.ratio).toFixed(1)+'x build':d.ratio.toFixed(1)+'x buy'}</text>`;
+  });
+  svg.setAttribute('viewBox',`0 0 ${W} ${H2}`);
+  svg.innerHTML=g;
+  document.getElementById('tornTable').innerHTML=L.map(d=>
+    `<tr><td>${d.label}</td><td>${d.from.replace(/^—/,'')}</td><td>${d.to}</td><td>${fmtM(d.build)}</td><td>${fmtM(d.buy)}</td>
+     <td style="color:${d.ratio<1?'var(--series-1)':'var(--series-2)'};font-weight:600">${d.ratio<1?'build by '+(1/d.ratio).toFixed(1)+'x':'buy by '+d.ratio.toFixed(1)+'x'}</td></tr>`).join('');
+  const flips=L.filter(d=>d.ratio<1);
+  document.getElementById('tornNote').innerHTML = flips.length
+    ? `<div class="callout ok"><b>${flips.length} single change${flips.length>1?'s':''} flip${flips.length>1?'':'s'} the answer:</b> ${flips.map(f=>f.label.toLowerCase()+' &rarr; '+f.to).join('; ')}. Everything else leaves buying ahead.</div>`
+    : `<div class="callout crit"><b>No single change flips the answer.</b> Baseline is ${baseRatio.toFixed(1)}&times; in favour of buying, and the most build-favourable single move only gets to ${L[0].ratio.toFixed(1)}&times;. That is the robustness claim this page rests on &mdash; the conclusion is not balanced on any one assumption.</div>`;
 }
 
 /* ---------------- RENDER ---------------- */
 function render(){
-  const r = compute(S.eng);
-  const cheaperBuy = r.buy < r.build;
-  const ratio = cheaperBuy ? r.build/r.buy : r.buy/r.build;
-
-  const hero = document.getElementById('hero');
-  hero.textContent = (isFinite(ratio)? ratio.toFixed(1) : '—') + '×';
-  hero.className = 'hero ' + (cheaperBuy?'buy':'build');
+  const r=compute(S.eng), cheaperBuy=r.buy<r.build, ratio=cheaperBuy?r.build/r.buy:r.buy/r.build;
+  const mB=marginalBuy(), mX=marginalBuild();
+  const hero=document.getElementById('hero');
+  hero.textContent=(isFinite(ratio)?ratio.toFixed(1):'—')+'x';
+  hero.className='hero '+(cheaperBuy?'buy':'build');
   document.getElementById('heroSub').innerHTML = cheaperBuy
-    ? `<b style="color:var(--series-2)">Buying is ${ratio.toFixed(1)}× cheaper.</b> Self-hosting costs ${fmtM(r.build-r.buy)}/month more — ${fmtM((r.build-r.buy)*12)} a year — to serve the same traffic.`
-    : `<b style="color:var(--series-1)">Building is ${ratio.toFixed(1)}× cheaper.</b> Self-hosting saves ${fmtM(r.buy-r.build)}/month — ${fmtM((r.buy-r.build)*12)} a year — <em>if</em> you actually hold ${S.util}% utilization and the team stays staffed.`;
+    ? `<b style="color:var(--series-2)">Buying is ${ratio.toFixed(1)}x cheaper.</b> Self-hosting costs ${fmtM(r.build-r.buy)}/month more — ${fmtM((r.build-r.buy)*12)} a year — to serve the same traffic.`
+    : `<b style="color:var(--series-1)">Building is ${ratio.toFixed(1)}x cheaper.</b> Self-hosting saves ${fmtM(r.buy-r.build)}/month — ${fmtM((r.buy-r.build)*12)} a year — <em>if</em> you hold ${(r.effUtil*100).toFixed(0)}% effective utilization and the team stays staffed.`;
 
-  document.getElementById('t_buy').textContent = fmtM(r.buy);
-  document.getElementById('t_buy_n').textContent =
-    `${fmtT(r.inTok)} in · ${fmtT(r.outTok)} out · ${Math.round(100*(r.cInUnc+r.cInCac)/(r.buy||1))}% of spend is input`;
-
-  document.getElementById('t_build').textContent = fmtM(r.build);
-  document.getElementById('t_build_n').textContent =
-    `${r.nodes} node${r.nodes===1?'':'s'} (${r.nodes*8} GPUs) + ${S.fte} FTE`;
-
-  const be = breakEven();
-  document.getElementById('t_be').textContent = be===null ? '> 500K users' : fmtN(be)+' users';
+  document.getElementById('t_buy').textContent=fmtM(r.buy);
+  document.getElementById('t_buy_n').textContent=`${fmtT(r.inTok)} in · ${fmtT(r.outTok)} out · ${Math.round(100*(r.cInUnc+r.cInCac)/(r.buy||1))}% of spend is input`;
+  document.getElementById('t_build').textContent=fmtM(r.build);
+  document.getElementById('t_build_n').textContent=`${r.nodes} node${r.nodes===1?'':'s'}${S.n1?' (incl. N+1)':''} · ${fmtN(r.effUtil*100)}% effective utilization`;
+  document.getElementById('t_marg').textContent='$'+mX.toFixed(2);
+  document.getElementById('t_marg_n').innerHTML = mX>mB
+    ? `vs <b>$${mB.toFixed(2)}</b> to buy — <span style="color:var(--critical)">build loses on every token</span>`
+    : `vs <b>$${mB.toFixed(2)}</b> to buy — <span style="color:var(--good)">build gains with volume</span>`;
+  const be=breakEven();
+  document.getElementById('t_be').textContent = be===null?'none':fmtN(be)+' users';
   document.getElementById('t_be_n').textContent = be===null
-    ? 'build does not catch up at any realistic scale'
-    : (be<=S.eng ? 'you are already past it' : `${(be/S.eng).toFixed(1)}× your current scale`);
+    ? 'lines never cross — more volume makes build worse'
+    : (be<=S.eng?'you are already past it':`${(be/S.eng).toFixed(1)}x your current scale`);
 
-  document.getElementById('t_tps').textContent = fmtN(r.tpsNode)+' tok/s';
-  document.getElementById('t_tps_n').textContent =
-    `per 8-GPU node at ${fmtT(S.isl)} context · you need ${fmtN(r.peakTps)} at peak`;
-
-  // callouts
   const co=[];
-  if(r.avgTps < r.tpsNode*0.1 && r.nodes===1)
-    co.push({c:'', t:`<b>You are nowhere near filling one node.</b> Your traffic averages ${fmtN(r.avgTps)} output tok/s; a single node does ${fmtN(r.tpsNode)} at this context length. You would be buying ${Math.round(100-100*r.avgTps/r.tpsNode)}% idle silicon.`});
-  if(S.isl >= 60000)
-    co.push({c:'crit', t:`<b>Long context is what kills self-hosting here.</b> At ${fmtT(S.isl)} tokens of context, aggregate throughput drops to ~${fmtN(r.tpsNode)} output tok/s per node — roughly ${(nodeTps(S.tps,8192)/r.tpsNode).toFixed(0)}× worse than at 8K. Providers absorb this with cross-customer prefix cache reuse and fleet-wide multiplexing; a single tenant cannot.`});
-  if((r.cInUnc+r.cInCac) > r.cOut*3)
-    co.push({c:'', t:`<b>Input tokens are ${Math.round((r.cInUnc+r.cInCac)/r.cOut)}× your output spend.</b> The napkin calculation compares output tokens only — the most expensive token type, picked to be conservative. At a ${S.io}:1 ratio that is the small end of the bill — the lever with real leverage is cache hit rate, not $/output-token.`});
-  if(S.cache < 50 && S.io > 20)
-    co.push({c:'crit', t:`<b>Your cache hit rate is the cheapest win on the table.</b> Raising it from ${S.cache}% to 90% would cut the buy bill to ${fmtM((()=>{const o=S.cache;S.cache=90;const x=compute(S.eng).buy;S.cache=o;return x;})())}/mo — no GPUs, no contract, no headcount. This was Coinbase's biggest single lever (5% → 60%).`});
-  if(S.util >= 70)
-    co.push({c:'', t:`<b>${S.util}% sustained utilization is an aggressive claim.</b> Published figures put un-optimized enterprise fleets under 5% and tuned dedicated inference stacks at 60–70%. If leadership is shown this number, expect to be held to it.`});
-  if(S.fte === 0)
-    co.push({c:'crit', t:`<b>Zero engineers is not a real option.</b> A production GPU fleet needs owners for scheduling, upgrades, quantization, capacity and on-call. Set this to at least 2 before showing anyone the result.`});
-  document.getElementById('callouts').innerHTML = co.map(x=>`<div class="callout ${x.c}">${x.t}</div>`).join('');
+  if(mX>mB) co.push({c:'crit',t:`<b>There is no break-even here.</b> Build costs $${mX.toFixed(2)} per million output tokens against $${mB.toFixed(2)} to buy, so every additional token widens the gap. Scale is the usual argument for self-hosting; at these settings it argues the other way.`});
+  if(S.isl>=60000) co.push({c:'',t:`<b>Long context is what kills self-hosting here.</b> At ${fmtT(S.isl)} of context a node delivers ~${fmtN(r.tpsNode)} output tok/s — roughly ${(nodeTps(S.tps,8192)/r.tpsNode).toFixed(0)}x worse than at 8K, because concurrency collapses to hold the latency SLA. Providers absorb this with cross-customer prefix reuse and fleet-wide multiplexing; a single tenant cannot.`});
+  if(r.effUtil<0.15&&r.nodes>0) co.push({c:'',t:`<b>Effective utilization is ${(r.effUtil*100).toFixed(0)}%.</b> You are provisioning for a ${fmtN(r.peakTps)} tok/s peak but averaging ${fmtN(r.avgTps/S.pf*1)} tok/s across the traffic window and ${fmtN(r.outTok/(H*3600))} tok/s across the month. The idle share is what a provider resells to someone in another timezone.`});
+  if((r.cInUnc+r.cInCac)>r.cOut*3) co.push({c:'',t:`<b>Input tokens are ${Math.round((r.cInUnc+r.cInCac)/r.cOut)}x your output spend.</b> The napkin calculation compares output tokens only — at ${S.io}:1 that is the small end of the bill. The lever with real leverage is cache hit rate, not $/output-token.`});
+  if(S.cache<50&&S.io>20) co.push({c:'crit',t:`<b>Cache hit rate is the cheapest win on the table.</b> Raising it from ${S.cache}% to 90% would cut the buy bill to ${fmtM((()=>{const o=S.cache;S.cache=90;const x=compute(S.eng).buy;S.cache=o;return x;})())}/mo — no GPUs, no contract, no headcount.`});
+  if(!S.n1&&r.nodes>0) co.push({c:'',t:`<b>N+1 redundancy is off.</b> A single-node deployment has no failure domain. Turning it on adds ${fmtM(8*S.gpu*r.billed)}/month.`});
+  if(S.fte===0) co.push({c:'crit',t:`<b>Zero engineers is not a real option.</b> Set this to at least 2 before showing anyone the result.`});
+  if(S.sz&&S.gpu<8) co.push({c:'crit',t:`<b>Scale-to-zero at a committed rate is not a real quote.</b> You only get to stop paying if you are on on-demand pricing, which runs ~2.7x the committed rate. Switch the hardware preset to an on-demand row.`});
+  document.getElementById('callouts').innerHTML=co.map(x=>`<div class="callout ${x.c}">${x.t}</div>`).join('');
 
-  // breakdown
-  const rows = [
-    ['Buy · output tokens', fmtT(r.outTok), r.cOut, r.buy],
-    ['Buy · input tokens, uncached', fmtT(r.inTok*(1-S.cache/100)), r.cInUnc, r.buy],
-    ['Buy · input tokens, cache hits', fmtT(r.inTok*S.cache/100), r.cInCac, r.buy],
-    ['<b>Buy · total</b>', '—', r.buy, r.buy],
-    ['Build · GPU rental', `${r.nodes*8} GPUs × ${HOURS_MO} hr`, r.gpuCost, r.build],
-    ['Build · engineering', `${S.fte} FTE`, r.people, r.build],
-    ['<b>Build · total</b>', '—', r.build, r.build],
-  ];
-  document.getElementById('breakdown').innerHTML = rows.map(([a,b,c,tot])=>
-    `<tr><td>${a}</td><td>${b}</td><td>${fmtM(c)}</td><td>${tot?Math.round(100*c/tot)+'%':'—'}</td></tr>`).join('');
-
-  drawChart();
+  const rows=[
+    ['Buy · output tokens',fmtT(r.outTok),r.cOut,r.buy],
+    ['Buy · input tokens, uncached',fmtT(r.inTok*(1-S.cache/100)),r.cInUnc,r.buy],
+    ['Buy · input tokens, cache hits',fmtT(r.inTok*S.cache/100),r.cInCac,r.buy],
+    ['<b>Buy · total</b>','—',r.buy,r.buy],
+    ['Build · GPU rental',`${r.nodes*8} GPUs x ${fmtN(r.billed)} hr`,r.gpuCost,r.build],
+    ['Build · engineering',`${S.fte} FTE`,r.people,r.build],
+    ['<b>Build · total</b>','—',r.build,r.build]];
+  document.getElementById('breakdown').innerHTML=rows.map(([a,b,c,t])=>
+    `<tr><td>${a}</td><td>${b}</td><td>${fmtM(c)}</td><td>${t?Math.round(100*c/t)+'%':'—'}</td></tr>`).join('');
+  drawChart(); drawTornado();
 }
-
 /* ---------------- CHART ---------------- */
 let CHART_PTS = [];
 function drawChart(){
@@ -830,6 +893,7 @@ function drawChart(){
     return `<tr class="${isCross?'cross':''}"><td>${fmtN(n)}</td><td>${fmtT(r.outTok)}</td><td>${fmtM(r.buy)}</td><td>${fmtM(r.build)}</td><td>${r.nodes}</td><td style="color:${win==='Buy'?'var(--series-2)':'var(--series-1)'};font-weight:600">${win}</td></tr>`;
   }).join('');
 }
+
 
 initUI();
 </script>

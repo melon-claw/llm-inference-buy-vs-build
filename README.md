@@ -6,6 +6,15 @@ An interactive calculator for a question that comes up in every engineering org 
 
 **Live site:** https://melon-claw.github.io/llm-inference-buy-vs-build/
 
+> ### The headline result
+> **For long-context agentic workloads there is no break-even. Not at any team size.**
+>
+> At the default settings, self-hosting costs **$306.66** per million output tokens against **$41.80** to buy — and even under the most generous possible reading, with perfectly flat load and no redundancy, **$122.66**. Because build is more expensive *per token*, more volume makes it worse, not better; the two lines never cross. Scale is the usual argument for self-hosting, and here it is not an argument at all.
+>
+> A single-variable sensitivity sweep confirms this is not balanced on one assumption: **no single input change flips it**. The baseline is 20× in favour of buying and the most build-favourable single move — collapsing the cache hit rate to 20%, or quadrupling input-heaviness — only reaches 5.4×.
+>
+> For short-context batch work the picture reverses completely, and building wins by 4.4×.
+
 Every default value on the page traces to a primary source, quoted verbatim, with the retrieval date. Where a number is a derivation rather than a citation, it says so.
 
 ---
@@ -29,10 +38,11 @@ That answer happens to be right. Every step used to reach it is wrong.
 | Throughput of one 8-GPU node | 280 tok/s | **~5,900 tok/s** at 8K context | [vLLM](https://vllm.ai/blog/2026-07-23-glm-5.2-nvfp4-b300-pd) |
 | GPU price basis | $23.19/hr spot | $63.30 on-demand / $23.80 3-yr commit | [AWS Price List API](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/region_index.json) |
 | Tokens counted | output only | **input is ~90% of the bill** | [arXiv 2605.26297](https://arxiv.org/html/2605.26297v1), [Requesty](https://www.requesty.ai/coding-agent-economy) |
-| Utilization | 100% implied | ~20–30% for a single team | [DigitalOcean](https://www.digitalocean.com/community/tutorials/llm-inference-cost) |
+| Load shape | flat, 24/7 | 195 h/mo of traffic, peaks 2–3× the mean | [DigitalOcean](https://www.digitalocean.com/community/tutorials/llm-inference-cost) |
+| Redundancy | none | N+1 is the production floor | — |
 | Engineering headcount | $0 | ~$62K/month for 2 FTE | [levels.fyi](https://www.levels.fyi/2025/) + [BLS ECEC](https://www.bls.gov/news.release/ecec.nr0.htm) |
 
-The errors point in **opposite directions and do not cancel**. Under-counting throughput makes self-hosting look ~21× worse than it is; ignoring input tokens, utilization and headcount make it look far better. Getting a defensible answer means fixing all five — and once you do, the conclusion swings by two orders of magnitude depending on a variable the napkin calculation does not contain at all.
+The errors point in **opposite directions and do not cancel**. Under-counting throughput makes self-hosting look ~21× worse than it is; ignoring input tokens, load shape, redundancy and headcount make it look far better. Getting a defensible answer means fixing all six — and once you do, the conclusion swings by two orders of magnitude depending on a variable the napkin calculation does not contain at all.
 
 ### 1. Published throughput is a per-request number
 
@@ -72,24 +82,30 @@ A provider pools thousands of customers across timezones, workload types, and ba
 
 ## The variable that actually decides it: context length
 
-Aggregate throughput collapses as context grows. KV cache consumes the HBM that concurrency needs, and attention cost scales with the full sequence whether or not the prefix was cached. vLLM published two points on the same 24×B300 cluster running GLM-5.2-NVFP4 with prefill/decode disaggregation:
+Aggregate throughput collapses as context grows — not because each token gets slower, but because concurrency has to be cut to hold the latency SLA. vLLM published five points on one 24×B300 run of GLM-5.2-NVFP4 with prefill/decode disaggregation, ISL 8192 / OSL 1000, held to mean TTFT ≤ 2.5 s and mean TPOT ≤ 20 ms:
 
 | Input context | Aggregate output tok/s (24 GPUs) | Concurrency |
 |---|---|---|
 | 8K | **17,647** | ~700 |
 | 256K | **219** | ~25 |
 
-Fitting a power law to those two points gives roughly `context^-1.27`, which puts a single 8-GPU node at:
+The curve uses **all five published points**, not a fit through the endpoints:
 
-| Context length | Output tok/s per 8-GPU node |
-|---|---|
-| 4K | ~14,200 |
-| 8K | ~5,900 |
-| 32K | ~1,000 |
-| 84K (real coding-agent context) | **~300** |
-| 256K | ~73 |
+| Input context | Aggregate output tok/s (24 GPUs) | Concurrency | Local exponent | Provenance |
+|---|---|---|---|---|
+| 8K | 17,647 | ~700 | — | printed label |
+| 16K | ~8,400 | ~300 | 1.07 | digitized, ±4% |
+| 32K | ~4,250 | — | 0.98 | digitized, ±16% bracket |
+| 64K | ~2,030 | — | 1.07 | digitized, ±16% bracket |
+| 256K | 219 | ~25 | 1.61 | printed label |
 
-> **This exponent is fitted from exactly two published data points.** It is the least reliable number in the project and it is labelled as such on the page. Treat it as an order-of-magnitude guide; the calculator lets you override the underlying throughput directly if you have your own benchmarks.
+The decay has **two regimes**, not one. From 8K to 64K the local exponent sits near 1.0 — total throughput barely moves (162K → 125K tok/s), so the output decline is mostly a near-fixed token budget being spent on more input. Past 64K it steepens to ~1.6, and that is the real cliff: total throughput halves while concurrency collapses to ~25.
+
+> An earlier revision fitted a single power law through the two endpoints, producing an exponent of 1.27. That fit **understated node throughput by up to 60% in the 32–64K range** and masked the two-regime structure. It is gone. See the revision notes on the live page.
+
+The mechanism, in the source's own words: *"Because prefill cost grows with context length, concurrency settles lower as input length rises."* Per-token speed actually *improves* slightly with context (TPOT 19.2 ms at 8K, 16.6 ms at 64K) precisely because concurrency is being cut to hold the SLA. This is a concurrency-collapse curve, not a per-token-slowdown curve — and it is specific to a mean-TPOT ≤ 20 ms target.
+
+**The benchmark ran with no prefix-cache hits at all**, so the throughput figure is a compute-only worst case. A real vLLM deployment with automatic prefix caching would beat it on repeated prefixes, while the buy side here is credited with a 90% cache hit. That asymmetry is the largest known bias in the model, and it makes **every build number pessimistic** rather than optimistic.
 
 The same hardware is roughly **20× less productive** on a long-context agentic workload than on short-context bulk inference. A break-even that looks trivially clearable at 8K is unreachable at 84K.
 
@@ -127,13 +143,13 @@ Because throughput falls as roughly `ctx^-1.27` while the buy price *rises* with
 
 | Workload | Context | Token mix | Node tok/s | Buy $/M-out | Min. utilization |
 |---|---|---|---|---|---|
-| Bulk classification / tagging, offline | 4K | 8:1, 20% cache | 14,577 | $13.78 | **7%** |
-| Document extraction, queued overnight | 8K | 8:1, 20% cache | 6,059 | $13.78 | **18%** |
-| Short-context chat, business hours | 8K | 5:1, 40% cache | 6,059 | $9.12 | **27%** |
-| RAG Q&A, moderate context | 16K | 12:1, 50% cache | 2,519 | $14.36 | **41%** |
-| Coding agents, long context | 84K | 100:1, 90% cache | 308 | $41.80 | **115% — impossible** |
+| Bulk classification / tagging, offline | 4K | 8:1, 20% cache | 12,358 | $13.78 | **9%** |
+| Document extraction, queued overnight | 8K | 8:1, 20% cache | 5,882 | $13.78 | **18%** |
+| Short-context chat, business hours | 8K | 5:1, 40% cache | 5,882 | $9.12 | **28%** |
+| RAG Q&A, moderate context | 16K | 12:1, 50% cache | 2,800 | $14.36 | **37%** |
+| Coding agents, long context | 84K | 100:1, 90% cache | 437 | $41.80 | **81%** |
 
-Same hardware, same model, same price list in every row. The only things that change are context length and token mix.
+Same hardware, same model, same price list in every row. Only context length and token mix change. **81% sustained utilization is not achievable for interactive traffic** arriving 195 hours a month with 2–3× peaks — the ceiling there is ~27% before burstiness, ~11% after.
 
 ### Gate 2 — the floor: is there enough volume to amortize it?
 
@@ -145,14 +161,14 @@ break-even output tokens/mo  ≈  ( node_$/mo + team_$/mo ) ÷ buy_$ per M outpu
 
 At $13.78/M that is **~7.3B output tokens per month**, and it has to fit inside one node's ceiling — otherwise you buy a second node and the floor moves with you. That interaction separates the middle rows from the top ones:
 
-- **Bulk 4K** — break-even 7.3B, one-node ceiling 32.6B. Comfortable margin. **Build wins.**
-- **Extraction 8K** — break-even 7.3B, ceiling 14.3B. Works, with half the headroom.
-- **RAG 16K** — slope only 1.2× better, so the floor doesn't clear until **~8 nodes / ~26B output tokens a month**. Real, but a far bigger commitment than the gate-1 number implies.
-- **Chat 8K at 27%** — passes gate 1 by 0.3%, which is noise. Chasing it would take **~540 nodes**. Treat as buy.
+- **Bulk 4K** — break-even 7.3B, one-node ceiling 32.5B. **Build wins**, with 4.4× headroom.
+- **Extraction 8K** — break-even 7.3B, ceiling 15.5B. Works, with half the headroom.
+- **RAG 16K** — slope only 1.3× better, so the floor doesn't clear until roughly **7 nodes / 25B output tokens a month**.
+- **Chat 8K at 27%** — misses gate 1 by a hair. Treat as buy.
 
 ### Gate 3 — durability: can you hold it for the contract term?
 
-The rates that make this work are 1–3 year commitments. AWS publishes no Reserved Instance option for H200 or Blackwell instances at all — only Savings Plans — and every neocloud gates committed Blackwell pricing behind "contact sales." On-demand pricing does not clear gate 1 for most workloads.
+The rates that make this work are 1–3 year commitments. AWS publishes no Reserved Instance option for H200 or Blackwell instances at all — only Savings Plans — and every neocloud gates committed Blackwell pricing behind "contact sales." On-demand at 2.66× the committed rate does not clear gate 1 for most workloads — though **scale-to-zero** is a real middle path: billing on-demand for only the ~195 hours a month you have traffic costs ~$27.8K/node against $39.1K committed, and beats idling a committed node.
 
 So the question is not "is our utilization 85% today" but "will it still be 85% in month 30." Three things break that bet: volume that migrates to a different model, a reorg that redirects the traffic, and — most commonly — a better open-weight model shipping next quarter, which is a *good* outcome you now have to migrate to on your own schedule and your own downtime.
 
@@ -161,15 +177,16 @@ So the question is not "is our utilization 85% today" but "will it still be 85% 
 | Assumption | Value | Why |
 |---|---|---|
 | Workload | Offline batch classification | No interactive latency SLA — the enabling condition for everything below |
-| Context per call | 4K tokens | Short prompt + one item. Keeps node throughput at 14,577 tok/s |
+| Context per call | 4K tokens | Short prompt + one item. Keeps node throughput at 12,358 tok/s |
 | Input : output | 8 : 1 | A label or short structured record out, not prose |
 | Cache hit rate | 20% | Deliberately low — items are unique, only the system prompt repeats |
-| Utilization | 85% | A queue, not a request stream. You control arrival, so you saturate batches. **This is the whole trick.** |
+| Traffic hours | 730 / month | A queue that never drains, not a request stream |
+| Peak : average | 1.0× | You control arrival, so you saturate batches. **This is the whole trick.** |
 | Hardware | 8×B300, 3-yr Savings Plan | $53.55/hr. On-demand ($142.42/hr) does not clear gate 1 |
 | Team | 2 FTE | ~$370K/yr fully loaded each. Not optional |
 | Volume | ≥ 7.3B output tok/mo | ≈ 490K documents/day at 500 output tokens each |
 
-Below 7.3B output tokens a month, buying wins. At the one-node ceiling of 32.6B — about 2.2M documents a day, 12,563 output tok/s sustained around the clock — building costs $100.8K/month against $448.6K to buy. **4.5× the other way.**
+Below 7.3B output tokens a month, buying wins. At the one-node ceiling of 32.5B — about 2.2M documents a day — building costs $100.8K/month against $447.4K to buy. **4.4× the other way.**
 
 The shape of the winning case is consistent: **short prompts, high steady volume, no latency SLA, and a queue you control.** Batch enrichment, catalogue tagging, log and transaction classification, embedding-adjacent scoring, offline evaluation harnesses. Interactive traffic fails on utilization; long-context agentic traffic fails on throughput before utilization even matters.
 
@@ -245,7 +262,22 @@ All figures retrieved **2 August 2026**. Anything that could not be traced to a 
 ## Caveats
 
 - This is a cost model, not procurement or investment advice.
-- The **context-scaling exponent is a two-point fit**, not a benchmark. It is the single number most likely to be wrong, and it drives the conclusion. Override it with your own measurements before making a decision.
+- The **32K and 64K points on the context curve are digitized from a chart** and carry a ±16% bracket; only 8K and 256K are printed labels. They are the least reliable numbers here.
 - GPU and token prices move fast. Prices here are a 2 August 2026 snapshot; re-check before quoting them.
 - No neocloud publishes 1–3 year committed Blackwell rates — every one is "contact sales." The committed-rate presets use AWS's published Savings Plan figures and vendors' stated discount ceilings ("up to 60%" CoreWeave, "up to 35%" Nebius) as proxies.
 - Throughput figures come from vendor and framework blogs, which have an interest in the numbers looking good, and which sometimes splice two separate Pareto operating points into one sentence. Read them adversarially.
+
+## Revision notes
+
+**2 August 2026** — revised after an external review that recomputed the model independently. The review confirmed the arithmetic and raised nine substantive critiques. Changes:
+
+- **The two-point power-law fit is gone.** Re-reading the source turned up **five** published points, not two. The old fit understated node throughput by up to **60% at 64K** and masked a two-regime decay. The default ratio moved 12.8× → 9.3× like-for-like, and the coding-agent gate-1 row moved from *"115% — impossible"* to **81%** — still unreachable for interactive traffic, but no longer a mathematical impossibility. This correction makes the build case *stronger* than previously claimed.
+- **Load shape split into two controls.** The old single utilization slider conflated duty cycle with burstiness. Traffic hours and peak:average are now separate; the default carries a 2.5× peak factor, which *raises* default build cost $139.9K → $178.9K.
+- **N+1 redundancy** added as a toggle, on by default for interactive presets.
+- **Scale-to-zero billing** modelled — on-demand for traffic hours only.
+- **No-break-even result promoted to the headline**, with a **sensitivity section** sweeping every input to its most build-favourable plausible value.
+- **Benchmark configuration cited in full**, including that it ran with *zero prefix-cache hits* — which makes the build side conservative, not optimistic. Now documented as the model's largest known bias.
+- **Cache-write premium investigated and found not to apply** to open-weight providers (Z.ai, Moonshot, Fireworks, Together, DeepInfra, Baseten, Novita all charge nothing to write). It is a frontier-lab convention.
+- **Cheap-hardware preset added** and the GPU slider extended to $0.50/GPU-hr so the neocloud objection can be tested. It does not flip the default.
+
+**Raised and deliberately not changed:** headcount still does not scale with fleet size (favours build, now documented); interactivity stays pinned to the benchmark's 20 ms TPOT, because no source publishes the throughput/latency Pareto for this model at these context lengths.
